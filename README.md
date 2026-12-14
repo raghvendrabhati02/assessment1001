@@ -94,6 +94,12 @@ tripmate "What should I pack for Tokyo in November?" --verbose
 tripmate --verbose
 ```
 
+**Localhost web UI (FastAPI + Uvicorn):**
+```bash
+PYTHONPATH=src python -m uvicorn tripmate.web:app --host 127.0.0.1 --port 8000
+# Open http://127.0.0.1:8000
+```
+
 **Run the 4-scenario demo script (live Gemini or offline demo LLM with real RAG + live Open-Meteo):**
 ```bash
 # With GEMINI_API_KEY configured:
