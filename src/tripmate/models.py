@@ -47,8 +47,9 @@ class WeatherForecast(BaseModel):
     city: str
     date_or_month: str
     status: Literal["ok", "error"] = "ok"
-    data_type: Literal["forecast", "historical_climatology", "error"] = "forecast"
+    data_type: Literal["forecast", "historical_climatology", "mock_seasonal", "error"] = "forecast"
     source: str = "open-meteo"
+    cached: bool = False
     conditions: str | None = None
     temp_range_c: list[float] | None = None
     precipitation_mm: float | None = None
@@ -66,6 +67,8 @@ class ToolCallRecord(BaseModel):
     result: Any = None
     success: bool = True
     error: str | None = None
+    started_at: str = ""
+    ended_at: str = ""
     duration_ms: float = 0.0
 
 

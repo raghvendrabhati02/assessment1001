@@ -145,3 +145,12 @@ def test_rag_unknown_destination_returns_empty_with_status() -> None:
     dubai = tool.search_detailed("dubai packing tips")
     assert dubai.count == 0
     assert dubai.relevance_status == "unknown_destination"
+
+
+def test_rag_repeated_query_uses_cache() -> None:
+    kb = DestinationKnowledgeBase(data_path=DEFAULT_DATA_PATH)
+    first = kb.search_detailed("Cairo local customs", top_k=3, min_score=0.08)
+    second = kb.search_detailed("Cairo local customs", top_k=3, min_score=0.08)
+
+    assert first == second
+    assert kb._cached_search.cache_info().hits >= 1

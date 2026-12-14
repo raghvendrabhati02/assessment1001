@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import calendar
 import re
+import threading
+import time
 from collections import Counter
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -131,30 +133,48 @@ def _archive_window_for_month(month: int, today: date) -> tuple[date, date]:
 
 
 class WeatherTool:
-    """Weather forecast and seasonal climate lookup backed by Open-Meteo."""
+    """Weather forecast and seasonal climate lookup backed by Open-Meteo with TTL caching."""
 
     def __init__(
         self,
         timeout_sec: float = 8.0,
         http_client: httpx.Client | None = None,
         today_fn: Any = None,
+        forecast_cache_ttl_sec: float = 1800.0,
+        climate_cache_ttl_sec: float = 86400.0,
     ) -> None:
         self._timeout_sec = timeout_sec
-        self._client = http_client
+        self._external_client = http_client
+        self._shared_client: httpx.Client | None = None
+        self._client_lock = threading.Lock()
         self._today_fn = today_fn or date.today
+        self._forecast_cache_ttl = forecast_cache_ttl_sec
+        self._climate_cache_ttl = climate_cache_ttl_sec
+        self._geocode_cache: dict[str, tuple[str, float, float]] = {}
+        self._weather_cache: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
+        self._cache_lock = threading.Lock()
+
+    def _get_client(self) -> httpx.Client:
+        if self._external_client is not None:
+            return self._external_client
+        with self._client_lock:
+            if self._shared_client is None:
+                self._shared_client = httpx.Client(timeout=self._timeout_sec)
+            return self._shared_client
 
     def _get_json(self, url: str, params: dict[str, Any]) -> dict[str, Any]:
-        if self._client is not None:
-            response = self._client.get(url, params=params, timeout=self._timeout_sec)
-            response.raise_for_status()
-            return response.json()
-
-        with httpx.Client(timeout=self._timeout_sec) as client:
-            response = client.get(url, params=params)
-            response.raise_for_status()
-            return response.json()
+        client = self._get_client()
+        response = client.get(url, params=params, timeout=self._timeout_sec)
+        response.raise_for_status()
+        return response.json()
 
     def _geocode_city(self, city: str) -> tuple[str, float, float]:
+        cache_key = city.strip().lower()
+        with self._cache_lock:
+            cached_geo = self._geocode_cache.get(cache_key)
+        if cached_geo is not None:
+            return cached_geo
+
         data = self._get_json(
             GEOCODING_URL,
             {"name": city, "count": 1, "language": "en", "format": "json"},
@@ -166,7 +186,10 @@ class WeatherTool:
         resolved_name = top.get("name", city)
         country = top.get("country", "")
         display = f"{resolved_name}, {country}" if country else resolved_name
-        return display, float(top["latitude"]), float(top["longitude"])
+        coords = (display, float(top["latitude"]), float(top["longitude"]))
+        with self._cache_lock:
+            self._geocode_cache[cache_key] = coords
+        return coords
 
     def _fetch_forecast_day(
         self,
@@ -289,6 +312,21 @@ class WeatherTool:
         try:
             today: date = self._today_fn()
             kind, parsed_value = _parse_date_or_month(date_clean, today=today)
+            norm_period = (
+                parsed_value.isoformat()
+                if isinstance(parsed_value, date)
+                else f"month:{parsed_value}"
+            )
+            cache_key = (city_clean.lower(), norm_period)
+            now_mono = time.monotonic()
+            with self._cache_lock:
+                cached_entry = self._weather_cache.get(cache_key)
+                if cached_entry is not None:
+                    expires_at, cached_payload = cached_entry
+                    if now_mono < expires_at:
+                        return {**cached_payload, "cached": True}
+                    del self._weather_cache[cache_key]
+
             resolved_city, lat, lon = self._geocode_city(city_clean)
 
             if kind == "date" and isinstance(parsed_value, date):
@@ -299,12 +337,14 @@ class WeatherTool:
                     )
                     source = "open-meteo-forecast"
                     data_type = "forecast"
+                    ttl = self._forecast_cache_ttl
                 else:
                     temp_range, precip, conditions, notes = self._fetch_monthly_normal(
                         lat, lon, parsed_value.month, today
                     )
                     source = "open-meteo-archive"
                     data_type = "historical_climatology"
+                    ttl = self._climate_cache_ttl
             else:
                 assert isinstance(parsed_value, int)
                 temp_range, precip, conditions, notes = self._fetch_monthly_normal(
@@ -312,18 +352,24 @@ class WeatherTool:
                 )
                 source = "open-meteo-archive"
                 data_type = "historical_climatology"
+                ttl = self._climate_cache_ttl
 
-            return WeatherForecast(
+            payload = WeatherForecast(
                 city=resolved_city,
                 date_or_month=date_clean,
                 status="ok",
                 data_type=data_type,
                 source=source,
+                cached=False,
                 conditions=conditions,
                 temp_range_c=temp_range,
                 precipitation_mm=precip,
                 notes=notes,
             ).model_dump()
+            if ttl > 0:
+                with self._cache_lock:
+                    self._weather_cache[cache_key] = (time.monotonic() + ttl, dict(payload))
+            return payload
 
         except ValueError as exc:
             return WeatherForecast(

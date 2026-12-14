@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import random
+import time
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
@@ -56,6 +58,7 @@ class GeminiLLMClient:
         api_key: str,
         model_name: str = "gemini-3.5-flash-lite",
         temperature: float = 0.2,
+        max_retries: int = 2,
     ) -> None:
         if not api_key:
             raise ValueError("GEMINI_API_KEY is required to initialize GeminiLLMClient.")
@@ -64,6 +67,7 @@ class GeminiLLMClient:
         self._client = genai.Client(api_key=api_key)
         self._model_name = model_name
         self._temperature = temperature
+        self._max_retries = max_retries
 
     def generate(
         self,
@@ -74,7 +78,24 @@ class GeminiLLMClient:
         from google.genai import types
 
         contents: list[types.Content] = []
+        pending_tool_parts: list[types.Part] = []
+
+        def flush_tool_parts() -> None:
+            if pending_tool_parts:
+                contents.append(types.Content(role="user", parts=list(pending_tool_parts)))
+                pending_tool_parts.clear()
+
         for msg in messages:
+            if msg.role == "tool":
+                pending_tool_parts.append(
+                    types.Part.from_function_response(
+                        name=msg.tool_name or "unknown_tool",
+                        response=msg.tool_result or {},
+                    )
+                )
+                continue
+
+            flush_tool_parts()
             if msg.raw_content is not None:
                 contents.append(msg.raw_content)
                 continue
@@ -98,18 +119,8 @@ class GeminiLLMClient:
                         )
                     )
                 contents.append(types.Content(role="model", parts=parts))
-            elif msg.role == "tool":
-                contents.append(
-                    types.Content(
-                        role="user",
-                        parts=[
-                            types.Part.from_function_response(
-                                name=msg.tool_name or "unknown_tool",
-                                response=msg.tool_result or {},
-                            )
-                        ],
-                    )
-                )
+
+        flush_tool_parts()
 
         tools = [types.Tool(function_declarations=tool_declarations)] if tool_declarations else None
         config = types.GenerateContentConfig(
@@ -118,11 +129,7 @@ class GeminiLLMClient:
             tools=tools,
         )
 
-        response = self._client.models.generate_content(
-            model=self._model_name,
-            contents=contents,
-            config=config,
-        )
+        response = self._generate_with_retry(contents=contents, config=config)
 
         candidate_content = None
         if response.candidates:
@@ -155,3 +162,26 @@ class GeminiLLMClient:
             tool_calls=tool_calls,
             raw_content=candidate_content,
         )
+
+    def _generate_with_retry(self, contents: Any, config: Any) -> Any:
+        """Retry transient 429/503 capacity spikes with bounded exponential backoff."""
+        last_exc: Exception | None = None
+        for attempt in range(self._max_retries + 1):
+            try:
+                return self._client.models.generate_content(
+                    model=self._model_name,
+                    contents=contents,
+                    config=config,
+                )
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
+                msg = str(exc).upper()
+                is_transient = any(
+                    tok in msg for tok in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED")
+                )
+                if not is_transient or attempt >= self._max_retries:
+                    raise
+                delay = (0.8 * (2**attempt)) + random.uniform(0.05, 0.35)
+                time.sleep(delay)
+        assert last_exc is not None
+        raise last_exc

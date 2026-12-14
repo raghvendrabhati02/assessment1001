@@ -307,3 +307,91 @@ def test_trace_contains_non_null_why_and_no_none_details() -> None:
     for step in res.trace:
         for val in step.details.values():
             assert val is not None
+
+
+def test_parallel_tool_execution_fanout_reduces_wall_clock_time() -> None:
+    import time
+
+    kb = DestinationKnowledgeBase(data_path=DEFAULT_DATA_PATH)
+    dest_tool = DestinationGuideTool(knowledge_base=kb)
+    orig_search = dest_tool.search_detailed
+
+    def slow_rag(query: str):
+        time.sleep(0.08)
+        return orig_search(query)
+
+    dest_tool.search_detailed = slow_rag  # type: ignore[method-assign]
+
+    def slow_weather(request: httpx.Request) -> httpx.Response:
+        time.sleep(0.04)
+        url = str(request.url)
+        if "geocoding-api.open-meteo.com" in url:
+            return httpx.Response(
+                200,
+                json={"results": [{"name": "Tokyo", "country": "Japan", "latitude": 35.69, "longitude": 139.69}]},
+            )
+        return httpx.Response(
+            200,
+            json={"daily": {"temperature_2m_min": [8.0], "temperature_2m_max": [16.0], "precipitation_sum": [1.0], "weather_code": [1]}},
+        )
+
+    weather_tool = WeatherTool(
+        http_client=httpx.Client(transport=httpx.MockTransport(slow_weather)),
+        today_fn=lambda: date(2026, 12, 14),
+    )
+    registry = ToolRegistry(destination_tool=dest_tool, weather_tool=weather_tool)
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                tool_calls=[
+                    LLMToolCall(
+                        name="search_destination_guide",
+                        arguments={"query": "Tokyo packing tips", "reason": "Get Tokyo packing tips."},
+                    ),
+                    LLMToolCall(
+                        name="get_weather_forecast",
+                        arguments={"city": "Tokyo", "date_or_month": "November", "reason": "Get November weather."},
+                    ),
+                ]
+            ),
+            LLMResponse(text="Pack layers and slip-on shoes."),
+        ]
+    )
+    agent = TripMateAgent(
+        llm_client=llm,
+        tool_registry=registry,
+        supported_destinations=kb.supported_destinations(),
+    )
+    res = agent.run("What should I pack for Tokyo in November?")
+
+    assert len(res.tools_called) == 2
+    sum_tool_ms = sum(t.duration_ms for t in res.tools_called)
+    # Parallel fan-out runs both ~80ms tools concurrently, so total duration < sum of tool durations
+    assert res.total_duration_ms < sum_tool_ms
+
+
+def test_gemini_retry_recovers_from_transient_503(monkeypatch) -> None:
+    from tripmate.agent.llm_client import GeminiLLMClient
+
+    client = GeminiLLMClient.__new__(GeminiLLMClient)
+    client._model_name = "gemini-3.5-flash-lite"
+    client._temperature = 0.2
+    client._max_retries = 2
+
+    attempts = {"count": 0}
+
+    class _FakeModels:
+        def generate_content(self, **kwargs):
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise RuntimeError("503 UNAVAILABLE")
+            return "ok"
+
+    class _FakeGenaiClient:
+        models = _FakeModels()
+
+    client._client = _FakeGenaiClient()
+    monkeypatch.setattr("tripmate.agent.llm_client.time.sleep", lambda s: None)
+
+    assert client._generate_with_retry(contents=[], config={}) == "ok"
+    assert attempts["count"] == 2

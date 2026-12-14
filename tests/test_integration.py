@@ -133,10 +133,15 @@ def test_end_to_end_multi_tool_packing_flow_with_trace_and_logs(tmp_path: Path) 
     assert "search_destination_guide" in formatted_trace
     assert "get_weather_forecast" in formatted_trace
 
-    # Verify structured JSONL logs were written
+    # Verify structured JSONL logs were written including start/end tool events
     log_lines = [json.loads(line) for line in log_file.read_text(encoding="utf-8").splitlines()]
     messages = [entry["message"] for entry in log_lines]
     assert "query_received" in messages
     assert "llm_tool_selection" in messages
+    assert "tool_started" in messages
     assert "tool_executed" in messages
     assert "agent_completed" in messages
+
+    tool_exec_events = [entry for entry in log_lines if entry["message"] == "tool_executed"]
+    assert len(tool_exec_events) == 2
+    assert all(e["data"]["started_at"] and e["data"]["ended_at"] for e in tool_exec_events)

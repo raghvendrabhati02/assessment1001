@@ -162,3 +162,40 @@ def test_weather_input_validation_errors() -> None:
     assert numeric_city["status"] == "error"
     assert numeric_city["data_type"] == "error"
     assert "valid city name" in numeric_city["error"]
+
+
+def test_weather_ttl_cache_and_geocoding_reuse() -> None:
+    http_calls = {"geo": 0, "archive": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "geocoding-api.open-meteo.com" in url:
+            http_calls["geo"] += 1
+            return httpx.Response(
+                200,
+                json={"results": [{"name": "Tokyo", "country": "Japan", "latitude": 35.69, "longitude": 139.69}]},
+            )
+        http_calls["archive"] += 1
+        return httpx.Response(
+            200,
+            json={
+                "daily": {
+                    "temperature_2m_min": [8.0],
+                    "temperature_2m_max": [16.0],
+                    "precipitation_sum": [2.0],
+                    "weather_code": [1],
+                }
+            },
+        )
+
+    tool = _make_mock_weather_tool(handler)
+    first = tool.get_weather_forecast("Tokyo", "November")
+    second = tool.get_weather_forecast("tokyo", "nov")
+    third = tool.get_weather_forecast("Tokyo", "December")
+
+    assert first["cached"] is False
+    assert second["cached"] is True
+    assert third["cached"] is False
+    # Geocoding happened only once; archive ran twice (Nov + Dec)
+    assert http_calls["geo"] == 1
+    assert http_calls["archive"] == 2

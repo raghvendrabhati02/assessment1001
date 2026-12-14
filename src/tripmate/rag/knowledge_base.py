@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 import re
 from pathlib import Path
 
@@ -227,6 +228,25 @@ class DestinationKnowledgeBase:
         self._index = faiss.IndexFlatIP(dim)
         self._index.add(embeddings)
 
+        # Bounded per-instance cache for repeated RAG lookups.
+        @lru_cache(maxsize=256)
+        def _cached_search(
+            cleaned: str,
+            top_k: int,
+            min_score: float,
+            destination_filter: str | None,
+            topic_filter: str | None,
+        ) -> RAGSearchResult:
+            return self._execute_search(
+                cleaned=cleaned,
+                top_k=top_k,
+                min_score=min_score,
+                destination_filter=destination_filter,
+                topic_filter=topic_filter,
+            )
+
+        self._cached_search = _cached_search
+
     @property
     def chunks(self) -> list[DestinationChunk]:
         """Return all indexed chunks."""
@@ -307,6 +327,22 @@ class DestinationKnowledgeBase:
         if top_k < 1:
             raise ValueError("top_k must be at least 1.")
 
+        return self._cached_search(
+            cleaned=cleaned,
+            top_k=top_k,
+            min_score=min_score,
+            destination_filter=destination_filter,
+            topic_filter=topic_filter,
+        )
+
+    def _execute_search(
+        self,
+        cleaned: str,
+        top_k: int,
+        min_score: float,
+        destination_filter: str | None,
+        topic_filter: str | None,
+    ) -> RAGSearchResult:
         supported = self.supported_destinations()
         matched_cities, unknown_destinations = self._detect_destinations(cleaned)
         matched_topics = self._detect_topics(cleaned)

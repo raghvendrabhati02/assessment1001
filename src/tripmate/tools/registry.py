@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, Callable
 
 from pydantic import BaseModel, Field, ValidationError
@@ -183,6 +184,7 @@ class ToolRegistry:
     ) -> ToolCallRecord:
         """Validate arguments, invoke the tool with exception isolation, and return audit record."""
         start = time.perf_counter()
+        started_at = datetime.now(timezone.utc).isoformat()
         args_copy = dict(raw_args or {})
         effective_reason = str(args_copy.get("reason") or reason or "").strip()
         if not effective_reason:
@@ -192,6 +194,7 @@ class ToolRegistry:
         registered = self._tools.get(tool_name)
         if registered is None:
             elapsed = (time.perf_counter() - start) * 1000
+            ended_at = datetime.now(timezone.utc).isoformat()
             return ToolCallRecord(
                 step=step,
                 tool_name=tool_name,
@@ -200,6 +203,8 @@ class ToolRegistry:
                 result={"error": f"Unknown tool '{tool_name}'."},
                 success=False,
                 error=f"Unknown tool '{tool_name}'.",
+                started_at=started_at,
+                ended_at=ended_at,
                 duration_ms=round(elapsed, 2),
             )
 
@@ -209,6 +214,7 @@ class ToolRegistry:
             )
             result = registered.handler(validated)
             elapsed = (time.perf_counter() - start) * 1000
+            ended_at = datetime.now(timezone.utc).isoformat()
 
             tool_error: str | None = None
             success = True
@@ -225,10 +231,13 @@ class ToolRegistry:
                 result=result,
                 success=success,
                 error=tool_error,
+                started_at=started_at,
+                ended_at=ended_at,
                 duration_ms=round(elapsed, 2),
             )
         except ValidationError as exc:
             elapsed = (time.perf_counter() - start) * 1000
+            ended_at = datetime.now(timezone.utc).isoformat()
             msg = f"Invalid arguments for '{tool_name}': {exc.errors()}"
             return ToolCallRecord(
                 step=step,
@@ -238,10 +247,13 @@ class ToolRegistry:
                 result={"error": msg},
                 success=False,
                 error=msg,
+                started_at=started_at,
+                ended_at=ended_at,
                 duration_ms=round(elapsed, 2),
             )
         except Exception as exc:  # noqa: BLE001 - isolate unexpected tool failures
             elapsed = (time.perf_counter() - start) * 1000
+            ended_at = datetime.now(timezone.utc).isoformat()
             msg = f"Tool '{tool_name}' execution failed: {exc}"
             return ToolCallRecord(
                 step=step,
@@ -251,5 +263,7 @@ class ToolRegistry:
                 result={"error": msg},
                 success=False,
                 error=msg,
+                started_at=started_at,
+                ended_at=ended_at,
                 duration_ms=round(elapsed, 2),
             )

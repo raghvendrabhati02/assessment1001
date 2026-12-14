@@ -1,12 +1,15 @@
-"""TripMate LangGraph agent orchestrator (Module 1, Module 4, Module 5)."""
+"""TripMate LangGraph agent orchestrator with parallel tool fan-out (Module 1, 4, 5)."""
 
 from __future__ import annotations
 
 import logging
+import operator
 import time
-from typing import Any, Literal, TypedDict
+from datetime import datetime, timezone
+from typing import Annotated, Any, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Send
 
 from tripmate.agent.llm_client import GeminiLLMClient, LLMClient, LLMMessage, LLMToolCall
 from tripmate.agent.prompts import build_system_prompt
@@ -27,12 +30,12 @@ class AgentGraphState(TypedDict):
 
     raw_query: Any
     query: str
-    messages: list[LLMMessage]
+    messages: Annotated[list[LLMMessage], operator.add]
     step: int
     max_steps: int
     pending_tool_calls: list[LLMToolCall]
-    tools_called: list[ToolCallRecord]
-    trace: list[ReasoningStep]
+    tools_called: Annotated[list[ToolCallRecord], operator.add]
+    trace: Annotated[list[ReasoningStep], operator.add]
     answer: str
     status: Literal["ok", "out_of_scope", "clarification_needed", "error"]
     invalid_input: bool
@@ -40,7 +43,7 @@ class AgentGraphState(TypedDict):
 
 
 class TripMateAgent:
-    """LangGraph StateGraph orchestrator with dynamic tool calling and clean reasoning trace."""
+    """LangGraph StateGraph orchestrator with parallel Send tool execution."""
 
     def __init__(
         self,
@@ -63,7 +66,7 @@ class TripMateAgent:
         graph = StateGraph(AgentGraphState)
         graph.add_node("validate_input", self._node_validate_input)
         graph.add_node("agent_reason", self._node_agent_reason)
-        graph.add_node("execute_tools", self._node_execute_tools)
+        graph.add_node("execute_tool", self._node_execute_tool)
         graph.add_node("finalize_response", self._node_finalize_response)
         graph.add_node("fallback_max_steps", self._node_fallback_max_steps)
 
@@ -76,14 +79,9 @@ class TripMateAgent:
         graph.add_conditional_edges(
             "agent_reason",
             self._route_after_reason,
-            {
-                "llm_error": END,
-                "execute_tools": "execute_tools",
-                "finalize": "finalize_response",
-                "max_steps": "fallback_max_steps",
-            },
+            ["execute_tool", "finalize_response", "fallback_max_steps", END],
         )
-        graph.add_edge("execute_tools", "agent_reason")
+        graph.add_edge("execute_tool", "agent_reason")
         graph.add_edge("finalize_response", END)
         graph.add_edge("fallback_max_steps", END)
 
@@ -145,7 +143,6 @@ class TripMateAgent:
 
     def _node_agent_reason(self, state: AgentGraphState) -> dict[str, Any]:
         next_step = state["step"] + 1
-        trace = list(state["trace"])
         messages = list(state["messages"])
 
         try:
@@ -159,18 +156,16 @@ class TripMateAgent:
                 "I encountered an error while communicating with the language model "
                 f"({exc}). Please verify your API key and network connection."
             )
-            trace.append(
-                ReasoningStep(
-                    step=next_step,
-                    event_type="error_fallback",
-                    summary="LLM provider call failed.",
-                    details={"error": str(exc)},
-                )
+            err_step = ReasoningStep(
+                step=next_step,
+                event_type="error_fallback",
+                summary="LLM provider call failed.",
+                details={"error": str(exc)},
             )
             log_event(self._logger, logging.ERROR, "llm_error", step=next_step, error=str(exc))
             return {
                 "step": next_step,
-                "trace": trace,
+                "trace": [err_step],
                 "answer": err_msg,
                 "status": "error",
                 "llm_failed": True,
@@ -188,7 +183,6 @@ class TripMateAgent:
                 "llm_failed": False,
             }
 
-        # At max_steps, route cleanly to fallback rather than invoking additional tool turns.
         if next_step >= state["max_steps"]:
             return {
                 "step": next_step,
@@ -206,17 +200,24 @@ class TripMateAgent:
                 {"tool": tc.name, "arguments": clean_args, "why": why}
             )
 
-        decision_details: dict[str, Any] = {"planned_calls": planned_calls}
+        execution_mode = (
+            "parallel" if len(llm_response.tool_calls) > 1 else "single"
+        )
+        decision_details: dict[str, Any] = {
+            "execution_mode": execution_mode,
+            "planned_calls": planned_calls,
+        }
         if llm_response.text:
             decision_details["decision_note"] = llm_response.text
 
-        trace.append(
-            ReasoningStep(
-                step=next_step,
-                event_type="llm_decision",
-                summary=f"Selected {len(llm_response.tool_calls)} tool(s) to invoke.",
-                details=decision_details,
-            )
+        decision_step = ReasoningStep(
+            step=next_step,
+            event_type="llm_decision",
+            summary=(
+                f"Selected {len(llm_response.tool_calls)} tool(s) to invoke"
+                + (" in parallel." if execution_mode == "parallel" else ".")
+            ),
+            details=decision_details,
         )
         log_event(
             self._logger,
@@ -226,109 +227,119 @@ class TripMateAgent:
             **decision_details,
         )
 
-        messages.append(
-            LLMMessage(
-                role="assistant",
-                text=llm_response.text,
-                tool_calls=llm_response.tool_calls,
-                raw_content=llm_response.raw_content,
-            )
+        assistant_msg = LLMMessage(
+            role="assistant",
+            text=llm_response.text,
+            tool_calls=llm_response.tool_calls,
+            raw_content=llm_response.raw_content,
         )
 
         return {
             "step": next_step,
-            "messages": messages,
-            "trace": trace,
+            "messages": [assistant_msg],
+            "trace": [decision_step],
             "pending_tool_calls": llm_response.tool_calls,
             "llm_failed": False,
         }
 
-    def _node_execute_tools(self, state: AgentGraphState) -> dict[str, Any]:
-        step = state["step"]
-        messages = list(state["messages"])
-        trace = list(state["trace"])
-        tools_called = list(state["tools_called"])
+    def _node_execute_tool(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Execute one tool call branch (invoked concurrently via LangGraph Send)."""
+        tc: LLMToolCall = payload["tool_call"]
+        step: int = payload["step"]
 
-        for tc in state["pending_tool_calls"]:
-            record = self._registry.execute(
-                tool_name=tc.name,
-                raw_args=tc.arguments,
-                step=step,
-                reason=tc.reason,
-            )
-            tools_called.append(record)
+        clean_args = {k: v for k, v in (tc.arguments or {}).items() if k != "reason"}
+        why = str((tc.arguments or {}).get("reason") or tc.reason or "").strip()
+        if not why:
+            why = f"Invoked {tc.name} to gather relevant travel data."
+        started_at = datetime.now(timezone.utc).isoformat()
 
-            event_type: Literal["tool_call", "tool_error"] = (
-                "tool_call" if record.success else "tool_error"
-            )
-            details: dict[str, Any] = {
-                "tool": record.tool_name,
-                "tool_category": (
-                    "rag" if record.tool_name == "search_destination_guide" else "weather"
-                ),
-                "arguments": record.arguments,
-                "why": record.reason,
-                "success": record.success,
-                "duration_ms": record.duration_ms,
-                "result_summary": _summarize_result(record.result),
-            }
-            if record.error:
-                details["error"] = record.error
+        log_event(
+            self._logger,
+            logging.INFO,
+            "tool_started",
+            step=step,
+            tool=tc.name,
+            arguments=clean_args,
+            why=why,
+            started_at=started_at,
+        )
 
-            trace.append(
-                ReasoningStep(
-                    step=step,
-                    event_type=event_type,
-                    summary=(
-                        f"Executed {record.tool_name} in {record.duration_ms:.1f} ms"
-                        + ("" if record.success else f" (error: {record.error})")
-                    ),
-                    details=details,
-                )
-            )
+        record = self._registry.execute(
+            tool_name=tc.name,
+            raw_args=tc.arguments,
+            step=step,
+            reason=tc.reason,
+        )
 
-            log_payload: dict[str, Any] = {
-                "step": step,
-                "tool": record.tool_name,
-                "arguments": record.arguments,
-                "why": record.reason,
-                "success": record.success,
-                "duration_ms": record.duration_ms,
-                "result": record.result,
-            }
-            if record.error:
-                log_payload["error"] = record.error
-            log_event(
-                self._logger,
-                logging.INFO if record.success else logging.WARNING,
-                "tool_executed",
-                **log_payload,
-            )
+        event_type: Literal["tool_call", "tool_error"] = (
+            "tool_call" if record.success else "tool_error"
+        )
+        details: dict[str, Any] = {
+            "tool": record.tool_name,
+            "tool_category": (
+                "rag" if record.tool_name == "search_destination_guide" else "weather"
+            ),
+            "arguments": record.arguments,
+            "why": record.reason,
+            "success": record.success,
+            "started_at": record.started_at,
+            "ended_at": record.ended_at,
+            "duration_ms": record.duration_ms,
+            "result_summary": _summarize_result(record.result),
+        }
+        if record.error:
+            details["error"] = record.error
 
-            messages.append(
-                LLMMessage(
-                    role="tool",
-                    tool_name=record.tool_name,
-                    tool_result=(
-                        record.result
-                        if isinstance(record.result, dict)
-                        else {"result": record.result}
-                    ),
-                )
-            )
+        trace_step = ReasoningStep(
+            step=step,
+            event_type=event_type,
+            summary=(
+                f"Executed {record.tool_name} in {record.duration_ms:.1f} ms"
+                + ("" if record.success else f" (error: {record.error})")
+            ),
+            details=details,
+        )
+
+        log_payload: dict[str, Any] = {
+            "step": step,
+            "tool": record.tool_name,
+            "arguments": record.arguments,
+            "why": record.reason,
+            "success": record.success,
+            "started_at": record.started_at,
+            "ended_at": record.ended_at,
+            "duration_ms": record.duration_ms,
+            "result": record.result,
+        }
+        if record.error:
+            log_payload["error"] = record.error
+        log_event(
+            self._logger,
+            logging.INFO if record.success else logging.WARNING,
+            "tool_executed",
+            **log_payload,
+        )
+
+        tool_msg = LLMMessage(
+            role="tool",
+            tool_name=record.tool_name,
+            tool_result=(
+                record.result
+                if isinstance(record.result, dict)
+                else {"result": record.result}
+            ),
+        )
 
         return {
-            "messages": messages,
-            "trace": trace,
-            "tools_called": tools_called,
-            "pending_tool_calls": [],
+            "messages": [tool_msg],
+            "tools_called": [record],
+            "trace": [trace_step],
         }
 
     def _node_finalize_response(self, state: AgentGraphState) -> dict[str, Any]:
         step = state["step"]
         answer = state["answer"]
         tools_called = state["tools_called"]
-        trace = list(state["trace"])
 
         status = self._infer_status(answer, tools_called)
         if not tools_called:
@@ -344,41 +355,34 @@ class TripMateAgent:
                 f"Synthesized final answer from {len(tools_called)} tool call(s) ({tool_names})."
             )
 
-        trace.append(
-            ReasoningStep(
-                step=step,
-                event_type="llm_decision",
-                summary=decision_summary,
-                details={
-                    "tools_invoked_total": len(tools_called),
-                    "status": status,
-                },
-            )
+        decision_step = ReasoningStep(
+            step=step,
+            event_type="llm_decision",
+            summary=decision_summary,
+            details={
+                "tools_invoked_total": len(tools_called),
+                "status": status,
+            },
         )
-        trace.append(
-            ReasoningStep(
-                step=step,
-                event_type="final_answer",
-                summary="Produced final response.",
-                details={"answer_preview": answer[:180]},
-            )
+        final_step = ReasoningStep(
+            step=step,
+            event_type="final_answer",
+            summary="Produced final response.",
+            details={"answer_preview": answer[:180]},
         )
 
-        return {"status": status, "trace": trace}
+        return {"status": status, "trace": [decision_step, final_step]}
 
     def _node_fallback_max_steps(self, state: AgentGraphState) -> dict[str, Any]:
-        trace = list(state["trace"])
         fallback_answer = (
             "I reached the maximum reasoning step limit before finishing your request. "
             "Please try narrowing your question to a specific destination and topic."
         )
-        trace.append(
-            ReasoningStep(
-                step=state["max_steps"],
-                event_type="error_fallback",
-                summary="Reached max_steps limit without final response.",
-                details={"max_steps": state["max_steps"]},
-            )
+        err_step = ReasoningStep(
+            step=state["max_steps"],
+            event_type="error_fallback",
+            summary="Reached max_steps limit without final response.",
+            details={"max_steps": state["max_steps"]},
         )
         log_event(
             self._logger,
@@ -389,7 +393,7 @@ class TripMateAgent:
         return {
             "answer": fallback_answer,
             "status": "error",
-            "trace": trace,
+            "trace": [err_step],
             "pending_tool_calls": [],
         }
 
@@ -398,14 +402,17 @@ class TripMateAgent:
         return "invalid" if state["invalid_input"] else "valid"
 
     @staticmethod
-    def _route_after_reason(state: AgentGraphState) -> str:
+    def _route_after_reason(state: AgentGraphState) -> str | list[Send]:
         if state["llm_failed"]:
-            return "llm_error"
+            return END
         if not state["pending_tool_calls"]:
-            return "finalize"
+            return "finalize_response"
         if state["step"] >= state["max_steps"]:
-            return "max_steps"
-        return "execute_tools"
+            return "fallback_max_steps"
+        return [
+            Send("execute_tool", {"tool_call": tc, "step": state["step"]})
+            for tc in state["pending_tool_calls"]
+        ]
 
     def run(self, query: str) -> AgentResponse:
         """Process a user travel query through the LangGraph orchestration workflow."""
@@ -463,6 +470,8 @@ class TripMateAgent:
             "cannot reserve",
             "can't reserve",
             "cannot process",
+            "cannot help you",
+            "cannot explain",
             "only help with",
             "strictly limited to",
         )
