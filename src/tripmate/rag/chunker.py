@@ -86,6 +86,7 @@ def chunk_destinations_file(
                         city=city,
                         country=country,
                         category=section_key,
+                        topic=topic,
                         text=contextual_text,
                     )
                 )

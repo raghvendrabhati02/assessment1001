@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from tripmate.models import RAGSearchResult
 from tripmate.rag.knowledge_base import DestinationKnowledgeBase
 
 
@@ -12,7 +13,7 @@ class DestinationGuideTool:
         self,
         knowledge_base: DestinationKnowledgeBase,
         top_k: int = 3,
-        min_score: float = 0.10,
+        min_score: float = 0.08,
     ) -> None:
         self._kb = knowledge_base
         self._top_k = top_k
@@ -23,17 +24,21 @@ class DestinationGuideTool:
         """List destinations present in the ingested knowledge base."""
         return self._kb.supported_destinations()
 
-    def search_with_scores(self, query: str) -> list[tuple[str, float]]:
-        """Retrieve destination guide chunks paired with similarity scores."""
+    def search_detailed(self, query: str) -> RAGSearchResult:
+        """Execute RAG search and return full chunks plus retrieval transparency metadata."""
         if not isinstance(query, str) or not query.strip():
             raise ValueError("query must be a non-empty string.")
 
-        chunks = self._kb.search(
+        return self._kb.search_detailed(
             query=query.strip(),
             top_k=self._top_k,
             min_score=self._min_score,
         )
-        return [(chunk.text, chunk.score) for chunk in chunks]
+
+    def search_with_scores(self, query: str) -> list[tuple[str, float]]:
+        """Retrieve destination guide chunks paired with similarity scores."""
+        result = self.search_detailed(query)
+        return [(chunk.text, chunk.score) for chunk in result.chunks]
 
     def search_destination_guide(self, query: str) -> list[str]:
         """Search the destination knowledge base for relevant travel guide chunks.
@@ -45,4 +50,4 @@ class DestinationGuideTool:
         Returns:
             A list of the most relevant destination guide text chunks.
         """
-        return [text for text, _ in self.search_with_scores(query)]
+        return [chunk.text for chunk in self.search_detailed(query).chunks]

@@ -252,7 +252,7 @@ def test_rag_retrieval_failure_is_isolated_in_trace() -> None:
     def broken_search(query: str):
         raise RuntimeError("Corrupted FAISS index")
 
-    dest_tool.search_with_scores = broken_search  # type: ignore[method-assign]
+    dest_tool.search_detailed = broken_search  # type: ignore[method-assign]
     registry = ToolRegistry(destination_tool=dest_tool, weather_tool=WeatherTool())
     llm = ScriptedLLMClient(
         [

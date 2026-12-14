@@ -43,6 +43,8 @@ def test_web_routes_health_home_and_chat() -> None:
     assert "TripMate AI" in home.text
     assert "renderMarkdown" in home.text
     assert "renderToolPills" in home.text
+    assert "decodeHtmlEntities" in home.text
+    assert "createCollapsibleJson" in home.text
     assert r'.replace(/\r\n/g, "\n")' in home.text
 
     chat = client.post("/api/chat", json={"query": "Can you book my flight?"})

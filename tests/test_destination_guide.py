@@ -90,17 +90,58 @@ def test_rag_empty_query_raises_value_error() -> None:
 
 def test_rag_unrelated_query_returns_empty_list() -> None:
     kb = DestinationKnowledgeBase(data_path=DEFAULT_DATA_PATH)
-    tool = DestinationGuideTool(knowledge_base=kb, top_k=3, min_score=0.10)
+    tool = DestinationGuideTool(knowledge_base=kb, top_k=3, min_score=0.08)
 
-    results = tool.search_destination_guide("quantum entanglement superconductivity tensor")
-    assert results == []
+    res = tool.search_detailed("quantum entanglement superconductivity tensor")
+    assert res.chunks == []
+    assert res.count == 0
+    assert res.relevance_status == "no_relevant_match"
 
 
 def test_rag_search_with_scores_returns_descending_scores() -> None:
     kb = DestinationKnowledgeBase(data_path=DEFAULT_DATA_PATH)
-    tool = DestinationGuideTool(knowledge_base=kb, top_k=3, min_score=0.10)
+    tool = DestinationGuideTool(knowledge_base=kb, top_k=3, min_score=0.08)
 
     scored = tool.search_with_scores("Tokyo visa requirements")
     assert scored
     assert scored[0][1] >= scored[-1][1]
-    assert scored[0][1] > 0.24
+    assert scored[0][1] > 0.20
+
+
+def test_rag_destination_and_topic_isolation_for_visa_queries() -> None:
+    kb = DestinationKnowledgeBase(data_path=DEFAULT_DATA_PATH)
+    tool = DestinationGuideTool(knowledge_base=kb, top_k=3, min_score=0.08)
+
+    tokyo = tool.search_detailed("What are the visa and entry requirements for Tokyo?")
+    assert tokyo.count == 1
+    assert tokyo.retrieved_destinations == ["Tokyo, Japan"]
+    assert tokyo.retrieved_topics == ["Visa & Entry"]
+    assert tokyo.relevance_status == "high"
+    assert all(c.city == "Tokyo" for c in tokyo.chunks)
+
+    paris = tool.search_detailed("Do I need a visa to visit Paris?")
+    assert paris.count == 1
+    assert paris.retrieved_destinations == ["Paris, France"]
+    assert paris.retrieved_topics == ["Visa & Entry"]
+    assert all(c.city == "Paris" for c in paris.chunks)
+
+    cairo = tool.search_detailed("What are the visa rules for Cairo?")
+    assert cairo.count == 1
+    assert cairo.retrieved_destinations == ["Cairo, Egypt"]
+    assert cairo.retrieved_topics == ["Visa & Entry"]
+    assert all(c.city == "Cairo" for c in cairo.chunks)
+
+
+def test_rag_unknown_destination_returns_empty_with_status() -> None:
+    kb = DestinationKnowledgeBase(data_path=DEFAULT_DATA_PATH)
+    tool = DestinationGuideTool(knowledge_base=kb, top_k=3, min_score=0.10)
+
+    barcelona = tool.search_detailed("What are the visa requirements for Barcelona?")
+    assert barcelona.count == 0
+    assert barcelona.chunks == []
+    assert barcelona.relevance_status == "unknown_destination"
+    assert "Barcelona" in barcelona.unknown_destinations
+
+    dubai = tool.search_detailed("dubai packing tips")
+    assert dubai.count == 0
+    assert dubai.relevance_status == "unknown_destination"

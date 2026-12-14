@@ -42,7 +42,7 @@ HTML_UI = r"""<!DOCTYPE html>
       min-height: 100vh;
     }
     .container {
-      max-width: 1120px;
+      max-width: 1140px;
       margin: 0 auto;
       padding: 28px 20px 48px;
     }
@@ -156,11 +156,11 @@ HTML_UI = r"""<!DOCTYPE html>
     }
     .grid {
       display: grid;
-      grid-template-columns: 1.15fr 1fr;
+      grid-template-columns: 1.1fr 1.05fr;
       gap: 18px;
       align-items: start;
     }
-    @media (max-width: 900px) {
+    @media (max-width: 920px) {
       .grid { grid-template-columns: 1fr; }
     }
     .section-title {
@@ -279,29 +279,104 @@ HTML_UI = r"""<!DOCTYPE html>
       font-weight: 600;
       margin-bottom: 6px;
     }
-    .cat-tag {
+    .trace-badges {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .cat-tag, .exec-tag, .time-tag {
       font-size: 0.72rem;
       padding: 2px 7px;
       border-radius: 6px;
       font-weight: 600;
     }
-    .cat-tag.rag { background: rgba(167, 139, 250, 0.15); color: var(--rag); }
-    .cat-tag.weather { background: rgba(56, 189, 248, 0.15); color: var(--weather); }
+    .cat-tag.rag { background: rgba(167, 139, 250, 0.16); color: var(--rag); }
+    .cat-tag.weather { background: rgba(56, 189, 248, 0.16); color: var(--weather); }
+    .exec-tag.ok { background: rgba(34, 197, 94, 0.16); color: var(--accent-2); }
+    .exec-tag.err { background: rgba(239, 68, 68, 0.16); color: var(--err); }
+    .time-tag { background: rgba(148, 163, 184, 0.12); color: var(--muted); }
     .trace-why {
       color: #cbd5e1;
       font-size: 0.82rem;
-      margin-bottom: 6px;
+      margin-bottom: 8px;
+      line-height: 1.45;
     }
-    .trace-meta {
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .metric-box {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(51, 65, 85, 0.65);
+      border-radius: 6px;
+      padding: 6px 8px;
+    }
+    .metric-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    .metric-val {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-top: 2px;
+      word-break: break-word;
+    }
+    .sources-box {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .source-card {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(167, 139, 250, 0.28);
+      border-radius: 6px;
+      padding: 7px 9px;
+    }
+    .source-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--rag);
+      margin-bottom: 4px;
+    }
+    .source-excerpt {
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+    details.trace-details {
+      margin-top: 6px;
+    }
+    details.trace-details summary {
+      cursor: pointer;
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 600;
+      user-select: none;
+      padding: 3px 0;
+    }
+    pre.trace-meta {
+      margin: 6px 0 0;
       color: var(--muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       white-space: pre-wrap;
       word-break: break-word;
-      background: rgba(15, 23, 42, 0.7);
+      background: rgba(15, 23, 42, 0.85);
       border-radius: 6px;
-      padding: 8px;
+      padding: 8px 10px;
       border: 1px solid rgba(51, 65, 85, 0.6);
+      max-height: 280px;
+      overflow-y: auto;
     }
   </style>
 </head>
@@ -346,7 +421,7 @@ HTML_UI = r"""<!DOCTYPE html>
           <span id="durationMeta" style="font-size:0.78rem;"></span>
         </div>
         <div id="traceList" class="trace-list">
-          <div class="trace-meta">No trace yet.</div>
+          <pre class="trace-meta">No trace yet.</pre>
         </div>
       </div>
     </div>
@@ -363,7 +438,31 @@ HTML_UI = r"""<!DOCTYPE html>
     const statusPill = document.getElementById("statusPill");
     const durationMeta = document.getElementById("durationMeta");
 
-    function appendInlineFormatted(parent, text) {
+    function decodeHtmlEntities(text) {
+      const map = {
+        "&amp;": "&",
+        "&lt;": "<",
+        "&gt;": ">",
+        "&quot;": '"',
+        "&#39;": "'",
+        "&#x27;": "'",
+        "&apos;": "'",
+        "&nbsp;": " ",
+        "&mdash;": "—",
+        "&ndash;": "–",
+        "&rsquo;": "’",
+        "&lsquo;": "‘",
+        "&rdquo;": "”",
+        "&ldquo;": "“"
+      };
+      return String(text || "").replace(
+        /&(?:amp|lt|gt|quot|apos|nbsp|mdash|ndash|rsquo|lsquo|rdquo|ldquo|#39|#x27);/g,
+        (entity) => map[entity] || entity
+      );
+    }
+
+    function appendInlineFormatted(parent, rawText) {
+      const text = decodeHtmlEntities(rawText);
       const tokenRe = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
       let lastIndex = 0;
       let match;
@@ -394,7 +493,8 @@ HTML_UI = r"""<!DOCTYPE html>
 
     function renderMarkdown(container, markdown) {
       container.innerHTML = "";
-      const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n");
+      const normalized = decodeHtmlEntities(String(markdown || "")).replace(/\r\n/g, "\n");
+      const lines = normalized.split("\n");
       let listEl = null;
       let listTag = null;
 
@@ -484,6 +584,34 @@ HTML_UI = r"""<!DOCTYPE html>
       }
     }
 
+    function addMetric(grid, label, value) {
+      const box = document.createElement("div");
+      box.className = "metric-box";
+      const lbl = document.createElement("div");
+      lbl.className = "metric-label";
+      lbl.textContent = label;
+      const val = document.createElement("div");
+      val.className = "metric-val";
+      val.textContent = decodeHtmlEntities(String(value));
+      box.appendChild(lbl);
+      box.appendChild(val);
+      grid.appendChild(box);
+    }
+
+    function createCollapsibleJson(title, dataObj, openByDefault = false) {
+      const details = document.createElement("details");
+      details.className = "trace-details";
+      if (openByDefault) details.open = true;
+      const summary = document.createElement("summary");
+      summary.textContent = title;
+      const pre = document.createElement("pre");
+      pre.className = "trace-meta";
+      pre.textContent = decodeHtmlEntities(JSON.stringify(dataObj, null, 2));
+      details.appendChild(summary);
+      details.appendChild(pre);
+      return details;
+    }
+
     function setLoadingState(loading) {
       submitBtn.disabled = loading;
       submitBtn.innerHTML = "";
@@ -542,7 +670,7 @@ HTML_UI = r"""<!DOCTYPE html>
         traceList.innerHTML = "";
         const trace = data.trace || [];
         if (trace.length === 0) {
-          traceList.innerHTML = '<div class="trace-meta">No trace recorded.</div>';
+          traceList.innerHTML = '<pre class="trace-meta">No trace recorded.</pre>';
         } else {
           trace.forEach(step => {
             const details = step.details || {};
@@ -554,14 +682,31 @@ HTML_UI = r"""<!DOCTYPE html>
             head.className = "trace-head";
 
             const titleSpan = document.createElement("span");
-            titleSpan.textContent = `[Step ${step.step}] ${step.event_type} — ${step.summary}`;
+            titleSpan.textContent = decodeHtmlEntities(`[Step ${step.step}] ${step.event_type} — ${step.summary}`);
             head.appendChild(titleSpan);
 
+            const badges = document.createElement("span");
+            badges.className = "trace-badges";
             if (cat) {
               const tag = document.createElement("span");
               tag.className = "cat-tag " + cat;
               tag.textContent = cat === "rag" ? "RAG Guide" : "Open-Meteo Weather";
-              head.appendChild(tag);
+              badges.appendChild(tag);
+            }
+            if (typeof details.success === "boolean") {
+              const execTag = document.createElement("span");
+              execTag.className = "exec-tag " + (details.success ? "ok" : "err");
+              execTag.textContent = details.success ? "SUCCESS" : "FAILED";
+              badges.appendChild(execTag);
+            }
+            if (typeof details.duration_ms === "number") {
+              const timeTag = document.createElement("span");
+              timeTag.className = "time-tag";
+              timeTag.textContent = `${details.duration_ms.toFixed(1)} ms`;
+              badges.appendChild(timeTag);
+            }
+            if (badges.childNodes.length > 0) {
+              head.appendChild(badges);
             }
             div.appendChild(head);
 
@@ -569,21 +714,80 @@ HTML_UI = r"""<!DOCTYPE html>
               const whyDiv = document.createElement("div");
               whyDiv.className = "trace-why";
               const strong = document.createElement("strong");
-              strong.textContent = "Why: ";
+              strong.textContent = "Why selected: ";
               whyDiv.appendChild(strong);
-              whyDiv.appendChild(document.createTextNode(details.why));
+              whyDiv.appendChild(document.createTextNode(decodeHtmlEntities(details.why)));
               div.appendChild(whyDiv);
             }
 
-            const cleanedDetails = Object.fromEntries(
-              Object.entries(details).filter(([k, v]) => v !== null && v !== undefined && k !== "why")
-            );
-            if (Object.keys(cleanedDetails).length > 0) {
-              const meta = document.createElement("div");
-              meta.className = "trace-meta";
-              meta.textContent = JSON.stringify(cleanedDetails, null, 2);
-              div.appendChild(meta);
+            const resultSummary = details.result_summary || {};
+            if (cat === "rag" && details.result_summary) {
+              const grid = document.createElement("div");
+              grid.className = "metrics-grid";
+              const dests = (resultSummary.retrieved_destinations || []).join(", ") || "None";
+              const topics = (resultSummary.retrieved_topics || []).join(", ") || "None";
+              addMetric(grid, "Destination", dests);
+              addMetric(grid, "Topic", topics);
+              addMetric(grid, "Chunks", resultSummary.count ?? 0);
+              addMetric(grid, "Top Similarity", resultSummary.top_score ?? 0);
+              addMetric(grid, "Relevance", resultSummary.relevance_status || "unknown");
+              div.appendChild(grid);
+
+              const sources = resultSummary.retrieved_sources || [];
+              if (sources.length > 0) {
+                const srcBox = document.createElement("div");
+                srcBox.className = "sources-box";
+                sources.forEach(src => {
+                  const sc = document.createElement("div");
+                  sc.className = "source-card";
+                  const sh = document.createElement("div");
+                  sh.className = "source-head";
+                  const left = document.createElement("span");
+                  left.textContent = decodeHtmlEntities(`${src.destination} · ${src.topic}`);
+                  const right = document.createElement("span");
+                  right.textContent = `score: ${src.similarity_score}`;
+                  sh.appendChild(left);
+                  sh.appendChild(right);
+                  const ex = document.createElement("div");
+                  ex.className = "source-excerpt";
+                  ex.textContent = decodeHtmlEntities(src.excerpt);
+                  sc.appendChild(sh);
+                  sc.appendChild(ex);
+                  srcBox.appendChild(sc);
+                });
+                div.appendChild(srcBox);
+              }
+            } else if (cat === "weather" && details.result_summary) {
+              const grid = document.createElement("div");
+              grid.className = "metrics-grid";
+              addMetric(grid, "City", resultSummary.city || "N/A");
+              addMetric(grid, "Data Type", resultSummary.data_type || "N/A");
+              addMetric(grid, "Conditions", resultSummary.conditions || resultSummary.error || "N/A");
+              if (Array.isArray(resultSummary.temp_range_c)) {
+                addMetric(grid, "Temp (°C)", `${resultSummary.temp_range_c[0]} to ${resultSummary.temp_range_c[1]}`);
+              }
+              div.appendChild(grid);
             }
+
+            if (details.arguments) {
+              div.appendChild(createCollapsibleJson("Tool Arguments", details.arguments, false));
+            }
+            if (details.result_summary) {
+              div.appendChild(createCollapsibleJson("Tool Output JSON", details.result_summary, false));
+            }
+
+            const residual = Object.fromEntries(
+              Object.entries(details).filter(
+                ([k, v]) =>
+                  v !== null &&
+                  v !== undefined &&
+                  !["why", "tool_category", "success", "duration_ms", "arguments", "result_summary"].includes(k)
+              )
+            );
+            if (Object.keys(residual).length > 0) {
+              div.appendChild(createCollapsibleJson("Step Details (JSON)", residual, step.event_type === "llm_decision"));
+            }
+
             traceList.appendChild(div);
           });
         }

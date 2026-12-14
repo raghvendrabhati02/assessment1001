@@ -476,14 +476,16 @@ class TripMateAgent:
 def _summarize_result(result: Any) -> Any:
     if isinstance(result, dict) and "chunks" in result:
         summary: dict[str, Any] = {
-            "count": result.get("count"),
-            "top_score": result.get("top_score"),
-            "low_confidence": result.get("low_confidence"),
-            "chunks": [
-                c[:110] + "..." if len(c) > 110 else c
-                for c in result.get("chunks", [])
-            ],
+            "count": result.get("count", 0),
+            "top_score": result.get("top_score", 0.0),
+            "relevance_status": result.get("relevance_status", "unknown"),
+            "retrieved_destinations": result.get("retrieved_destinations", []),
+            "retrieved_topics": result.get("retrieved_topics", []),
+            "retrieved_sources": result.get("retrieved_sources", []),
+            "low_confidence": result.get("low_confidence", False),
         }
+        if result.get("unknown_destinations"):
+            summary["unknown_destinations"] = result["unknown_destinations"]
         if result.get("note"):
             summary["note"] = result["note"]
         return summary

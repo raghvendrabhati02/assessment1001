@@ -15,8 +15,30 @@ class DestinationChunk(BaseModel):
     city: str
     country: str
     category: str
+    topic: str = ""
     text: str
     score: float = 0.0
+
+
+class RAGSearchResult(BaseModel):
+    """Structured retrieval outcome with transparency metadata."""
+
+    query: str
+    chunks: list[DestinationChunk] = Field(default_factory=list)
+    retrieved_destinations: list[str] = Field(default_factory=list)
+    retrieved_topics: list[str] = Field(default_factory=list)
+    unknown_destinations: list[str] = Field(default_factory=list)
+    count: int = 0
+    top_score: float = 0.0
+    relevance_status: Literal[
+        "high",
+        "medium",
+        "low",
+        "unknown_destination",
+        "no_relevant_match",
+    ] = "no_relevant_match"
+    supported_destinations: list[str] = Field(default_factory=list)
+    note: str = ""
 
 
 class WeatherForecast(BaseModel):

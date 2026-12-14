@@ -190,9 +190,9 @@ All four traces below were captured live via `python scripts/run_demo.py --live`
   [Step 0] (query_received) Received user query.
   [Step 1] (llm_decision) Selected 1 tool(s) to invoke.
       planned_calls: [{'tool': 'search_destination_guide', 'arguments': {'query': 'Tokyo visa and entry requirements'}, 'why': 'Checking entry requirements and visa rules for travelers visiting Tokyo, Japan.'}]
-  [Step 1] (tool_call) Executed search_destination_guide in 4.4 ms
-      why: Checking entry requirements and visa rules for travelers visiting Tokyo, Japan.
-      result_summary: {'count': 3, 'top_score': 0.4455, 'low_confidence': False, 'chunks': ['[Destination: Tokyo, Japan | Topic: Visa & Entry] ...']}
+  [Step 1] (tool_call) Executed search_destination_guide in 6.6 ms
+      why: Retrieving official visa, passport, and entry requirements for Tokyo, Japan from the destination guide.
+      result_summary: {'count': 1, 'top_score': 0.2455, 'relevance_status': 'high', 'retrieved_destinations': ['Tokyo, Japan'], 'retrieved_topics': ['Visa & Entry']}
   [Step 2] (llm_decision) Synthesized final answer from 1 tool call(s) (search_destination_guide).
   [Step 2] (final_answer) Produced final response.
   ```
@@ -279,7 +279,7 @@ Run the full automated test suite (uses `ScriptedLLMClient` and `httpx.MockTrans
 python -m pytest -v
 ```
 
-**Latest Verified Result:** **30 passed** across:
+**Latest Verified Result:** **32 passed** across:
 - [tests/test_destination_guide.py](tests/test_destination_guide.py) (chunking, FAISS retrieval across all 4 cities, score ordering, empty/unrelated queries)
 - [tests/test_weather_tool.py](tests/test_weather_tool.py) (short-range forecast, monthly archive climatology, unknown city, incomplete payload, timeout, HTTP 503, input validation)
 - [tests/test_tool_selection.py](tests/test_tool_selection.py) (RAG-only, weather-only, multi-tool packing, out-of-scope, ambiguous clarification, empty/oversized input, tool validation error, LLM failure, RAG failure, max-step guard, non-null trace checks)

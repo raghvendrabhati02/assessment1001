@@ -12,7 +12,7 @@ from tripmate.models import ToolCallRecord
 from tripmate.tools.destination_guide import DestinationGuideTool
 from tripmate.tools.weather import WeatherTool
 
-LOW_CONFIDENCE_RAG_THRESHOLD = 0.24
+LOW_CONFIDENCE_RAG_THRESHOLD = 0.12
 
 
 class SearchDestinationGuideArgs(BaseModel):
@@ -103,26 +103,36 @@ class ToolRegistry:
         }
 
     def _run_destination_guide(self, args: SearchDestinationGuideArgs) -> dict[str, Any]:
-        scored = self._destination_tool.search_with_scores(args.query)
-        chunks = [text for text, _ in scored]
-        top_score = scored[0][1] if scored else 0.0
-        low_confidence = not chunks or top_score < LOW_CONFIDENCE_RAG_THRESHOLD
-        payload: dict[str, Any] = {
-            "chunks": chunks,
-            "count": len(chunks),
-            "top_score": top_score,
-            "low_confidence": low_confidence,
-            "supported_destinations": self._destination_tool.supported_destinations,
+        rag_res = self._destination_tool.search_detailed(args.query)
+        low_confidence = rag_res.relevance_status in {
+            "low",
+            "unknown_destination",
+            "no_relevant_match",
         }
-        if not chunks:
-            payload["note"] = (
-                "No relevant destination guide entries met the similarity threshold."
-            )
-        elif low_confidence:
-            payload["note"] = (
-                "Low-confidence match: verify the returned [Destination: ...] tags match "
-                "the city requested by the user."
-            )
+        retrieved_sources = [
+            {
+                "chunk_id": chunk.chunk_id,
+                "destination": f"{chunk.city}, {chunk.country}",
+                "topic": chunk.topic,
+                "similarity_score": chunk.score,
+                "excerpt": chunk.text,
+            }
+            for chunk in rag_res.chunks
+        ]
+        payload: dict[str, Any] = {
+            "chunks": [chunk.text for chunk in rag_res.chunks],
+            "retrieved_sources": retrieved_sources,
+            "retrieved_destinations": rag_res.retrieved_destinations,
+            "retrieved_topics": rag_res.retrieved_topics,
+            "count": rag_res.count,
+            "top_score": rag_res.top_score,
+            "relevance_status": rag_res.relevance_status,
+            "low_confidence": low_confidence,
+            "supported_destinations": rag_res.supported_destinations,
+            "note": rag_res.note,
+        }
+        if rag_res.unknown_destinations:
+            payload["unknown_destinations"] = rag_res.unknown_destinations
         return payload
 
     def _run_weather_forecast(self, args: GetWeatherForecastArgs) -> dict[str, Any]:
