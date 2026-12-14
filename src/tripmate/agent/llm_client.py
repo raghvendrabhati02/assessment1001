@@ -54,7 +54,7 @@ class GeminiLLMClient:
     def __init__(
         self,
         api_key: str,
-        model_name: str = "gemini-2.5-flash",
+        model_name: str = "gemini-3.5-flash-lite",
         temperature: float = 0.2,
     ) -> None:
         if not api_key:

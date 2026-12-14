@@ -3,44 +3,50 @@ Status: ok
 Tools Called: ['search_destination_guide']
 
 Answer:
-Here are key local customs in Paris based on the destination guide:
-- [Destination: Paris, France | Topic: Local Customs] Always greet shopkeepers, cafe staff, and hosts with 'Bonjour' (or 'Bonsoir' in the evening) before asking a question—skipping the greeting is considered impolite. Restaurant bills include a statutory service charge ('service compris'), so tipping is optional and usually limited to rounding up or leaving 5–10% for standout service. Keep conversations at a moderate volume in restaurants and on the Metro.
+Here are the essential local customs and etiquette tips to keep in mind before visiting Paris:
+
+* **Always greet people:** Always say *"Bonjour"* (or *"Bonsoir"* in the evening) when entering a shop, cafe, or interacting with service staff before asking a question. Skipping this greeting is considered impolite.
+* **Tipping etiquette:** Restaurant bills in France automatically include a statutory service charge (*service compris*). Tipping is completely optional and usually limited to rounding up the bill or leaving a modest 5% to 10% for exceptional service.
+* **Keep the noise down:** Parisians tend to keep conversations at a moderate, polite volume in restaurants, cafes, and on the Metro. 
+
+Have a wonderful trip to Paris! Let me know if you need help with packing tips, weather forecasts, or safety notes.
 
 Query: What are the local customs I should know before visiting Paris?
-Status: ok (12.4 ms)
+Status: ok (7101.4 ms)
 Reasoning & Tool Trace:
   [Step 0] (query_received) Received user query.
       query: What are the local customs I should know before visiting Paris?
   [Step 1] (llm_decision) Selected 1 tool(s) to invoke.
-      planned_calls: [{'tool': 'search_destination_guide', 'arguments': {'query': 'Paris local customs greeting tipping'}, 'reason': 'Retrieve cultural etiquette guidelines for Paris.'}]
-      model_note: Checking destination knowledge base for Paris local customs.
-  [Step 1] (tool_call) Executed search_destination_guide in 1.9 ms
+      planned_calls: [{'tool': 'search_destination_guide', 'arguments': {'query': 'Paris local customs and etiquette'}, 'reason': None}]
+      model_note: None
+  [Step 1] (tool_call) Executed search_destination_guide in 6.0 ms
       tool: search_destination_guide
-      arguments: {'query': 'Paris local customs greeting tipping'}
+      arguments: {'query': 'Paris local customs and etiquette'}
       success: True
-      result_preview: {'count': 3, 'chunks': ['[Destination: Paris, France | Topic: Local Customs] Always greet shopkeepers, cafe staff, and hosts ...', '[Destination: Paris, France | Topic: Safety Notes] Paris is generally safe for visitors, but pickpoc...', '[Destination: Tokyo, Japan | Topic: Local Customs] Tipping is not practiced in Japan and can cause c...']}
+      result_preview: {'count': 3, 'chunks': ['[Destination: Paris, France | Topic: Local Customs] Always greet shopkeepers, cafe staff, and hosts ...', '[Destination: Paris, France | Topic: Safety Notes] Paris is generally safe for visitors, but pickpoc...', '[Destination: Paris, France | Topic: Packing Tips] Bring supportive, broken-in walking shoes suitabl...']}
   [Step 2] (llm_decision) Synthesized final answer after 1 tool call(s).
       tools_invoked_total: 1
   [Step 2] (final_answer) Produced final response.
-      answer_preview: Here are key local customs in Paris based on the destination guide:
-- [Destination: Paris, France | Topic: Local Customs] Always greet shopkeepers, cafe staff, and hosts with 'Bonj
+      answer_preview: Here are the essential local customs and etiquette tips to keep in mind before visiting Paris:
+
+* **Always greet people:** Always say *"Bonjour"* (or *"Bonsoir"* in the evening) wh
 
 === Example 2: What is the weather like in Reykjavik in January? ===
 Status: ok
 Tools Called: ['get_weather_forecast']
 
 Answer:
-In January, Reykjavik, Iceland is typically cold, typically overcast with temperatures around -2.1°C to 1.9°C and roughly 45.8 mm of precipitation (Seasonal baseline computed from Open-Meteo historical daily data for January (2026).).
+In January, Reykjavik experiences cold, typically overcast weather. The temperature generally ranges from a low of **-2.1°C** to a high of **1.9°C**. You can also expect some precipitation, with an average of around **45.8 mm** for the month.
 
 Query: What is the weather like in Reykjavik in January?
-Status: ok (8815.1 ms)
+Status: ok (14861.3 ms)
 Reasoning & Tool Trace:
   [Step 0] (query_received) Received user query.
       query: What is the weather like in Reykjavik in January?
   [Step 1] (llm_decision) Selected 1 tool(s) to invoke.
-      planned_calls: [{'tool': 'get_weather_forecast', 'arguments': {'city': 'Reykjavik', 'date_or_month': 'January'}, 'reason': 'Fetch historical winter weather conditions for Reykjavik.'}]
-      model_note: Looking up seasonal weather in Reykjavik.
-  [Step 1] (tool_call) Executed get_weather_forecast in 8811.4 ms
+      planned_calls: [{'tool': 'get_weather_forecast', 'arguments': {'date_or_month': 'January', 'city': 'Reykjavik'}, 'reason': None}]
+      model_note: None
+  [Step 1] (tool_call) Executed get_weather_forecast in 10629.8 ms
       tool: get_weather_forecast
       arguments: {'city': 'Reykjavik', 'date_or_month': 'January'}
       success: True
@@ -48,31 +54,44 @@ Reasoning & Tool Trace:
   [Step 2] (llm_decision) Synthesized final answer after 1 tool call(s).
       tools_invoked_total: 1
   [Step 2] (final_answer) Produced final response.
-      answer_preview: In January, Reykjavik, Iceland is typically cold, typically overcast with temperatures around -2.1°C to 1.9°C and roughly 45.8 mm of precipitation (Seasonal baseline computed from 
+      answer_preview: In January, Reykjavik experiences cold, typically overcast weather. The temperature generally ranges from a low of **-2.1°C** to a high of **1.9°C**. You can also expect some preci
 
 === Example 3: What should I pack for Tokyo in November? ===
 Status: ok
 Tools Called: ['search_destination_guide', 'get_weather_forecast']
 
 Answer:
-For Tokyo in November, expect chilly, typically overcast weather with temperatures typically ranging from 7.7°C to 15.9°C (around 127.0 mm monthly precipitation). Pack breathable layers, a warm mid-layer, and a compact umbrella. From the Tokyo destination guide, also bring easy slip-on walking shoes for temples and fitting rooms, a coin pouch with Japanese yen cash alongside an IC card (Suica/PASMO), and a Type A two-flat-prong adapter if needed.
+For a trip to **Tokyo in November**, here is a comprehensive packing list and preparation guide synthesized from Tokyo's seasonal weather and local customs:
 
-Retrieved guide excerpts: 3 section(s).
+### 🌡️ Weather & Clothing (Layers)
+* **Temperature Range:** November in Tokyo is chilly, with temperatures ranging from **8°C to 16°C (approx. 46°F–61°F)**. 
+* **What to Wear:** Pack breathable **layers** such as sweaters, cardigans, and a comfortable medium-weight coat or jacket (like a trench coat, fleece, or light wool jacket) for cooler evenings and mornings. 
+* **Rain Gear:** November can see rainfall (around 127mm historically), so definitely pack a **compact umbrella**.
+
+### 👟 Footwear & Accessories
+* **Easy Slip-On Shoes:** Pack comfortable walking shoes that are **easy to slip on and off**. You will frequently remove your shoes at temples, shrines, traditional inns (*ryokan*), fitting rooms, and some restaurants.
+* **Coin Pouch:** Bring a small coin pouch. Japan uses a lot of coins (especially for cash-only shrines and smaller eateries), alongside your IC card (like Suica or PASMO).
+* **Cash & Cards:** While digital and card payments are widespread, always carry some Japanese yen cash for smaller establishments.
+* **Power Adapter:** Japan uses **Type A (two flat prongs) plugs** at 100V. If you are coming from North America, your standard two-prong devices will fit; travelers from other regions will need a plug adapter.
+
+### 🎒 Practical Extras
+* **Trash Pouch:** Public trash cans are quite scarce in Tokyo, so carrying a small plastic bag in your daypack for your own trash is a very helpful local habit.
+* **Smartphone Apps:** Download an earthquake alert app (such as *Safety Tips*) before you arrive, as Japan is seismically active.
 
 Query: What should I pack for Tokyo in November?
-Status: ok (3575.0 ms)
+Status: ok (16679.5 ms)
 Reasoning & Tool Trace:
   [Step 0] (query_received) Received user query.
       query: What should I pack for Tokyo in November?
   [Step 1] (llm_decision) Selected 2 tool(s) to invoke.
-      planned_calls: [{'tool': 'search_destination_guide', 'arguments': {'query': 'Tokyo packing tips local customs'}, 'reason': 'Look up Tokyo-specific packing advice and cultural norms.'}, {'tool': 'get_weather_forecast', 'arguments': {'city': 'Tokyo', 'date_or_month': 'November'}, 'reason': 'Check typical November temperatures and rainfall in Tokyo.'}]
-      model_note: Packing for Tokyo in November requires both destination tips and seasonal weather.
-  [Step 1] (tool_call) Executed search_destination_guide in 0.9 ms
+      planned_calls: [{'tool': 'search_destination_guide', 'arguments': {'query': 'Tokyo packing tips and customs'}, 'reason': None}, {'tool': 'get_weather_forecast', 'arguments': {'city': 'Tokyo', 'date_or_month': 'November'}, 'reason': None}]
+      model_note: None
+  [Step 1] (tool_call) Executed search_destination_guide in 1.0 ms
       tool: search_destination_guide
-      arguments: {'query': 'Tokyo packing tips local customs'}
+      arguments: {'query': 'Tokyo packing tips and customs'}
       success: True
-      result_preview: {'count': 3, 'chunks': ['[Destination: Tokyo, Japan | Topic: Local Customs] Tipping is not practiced in Japan and can cause c...', '[Destination: Tokyo, Japan | Topic: Packing Tips] Pack easy slip-on walking shoes since you will fre...', '[Destination: Tokyo, Japan | Topic: Safety Notes] Tokyo has one of the lowest violent-crime rates of...']}
-  [Step 1] (tool_call) Executed get_weather_forecast in 3565.5 ms
+      result_preview: {'count': 3, 'chunks': ['[Destination: Tokyo, Japan | Topic: Packing Tips] Pack easy slip-on walking shoes since you will fre...', '[Destination: Tokyo, Japan | Topic: Safety Notes] Tokyo has one of the lowest violent-crime rates of...', '[Destination: Tokyo, Japan | Topic: Local Customs] Tipping is not practiced in Japan and can cause c...']}
+  [Step 1] (tool_call) Executed get_weather_forecast in 10063.9 ms
       tool: get_weather_forecast
       arguments: {'city': 'Tokyo', 'date_or_month': 'November'}
       success: True
@@ -80,21 +99,25 @@ Reasoning & Tool Trace:
   [Step 2] (llm_decision) Synthesized final answer after 2 tool call(s).
       tools_invoked_total: 2
   [Step 2] (final_answer) Produced final response.
-      answer_preview: For Tokyo in November, expect chilly, typically overcast weather with temperatures typically ranging from 7.7°C to 15.9°C (around 127.0 mm monthly precipitation). Pack breathable l
+      answer_preview: For a trip to **Tokyo in November**, here is a comprehensive packing list and preparation guide synthesized from Tokyo's seasonal weather and local customs:
+
+### 🌡️ Weather & Cloth
 
 === Example 4: Can you book my flight to Tokyo for November 10? ===
 Status: out_of_scope
 Tools Called: []
 
 Answer:
-I cannot book flights, reserve hotels, or make purchases—that is outside my scope. I can help you with destination visa notes, local customs, safety guidance, packing advice, and weather forecasts for your trip.
+I cannot book flights or handle reservations, as my capabilities are strictly limited to providing travel planning information—such as visa requirements, best times to visit, local customs, packing advice, safety notes, and weather forecasts. 
+
+If you need any information about preparing for a trip to Tokyo (including weather conditions for November, packing tips, or local customs), I would be more than happy to help with that!
 
 Query: Can you book my flight to Tokyo for November 10?
-Status: out_of_scope (2.4 ms)
+Status: out_of_scope (3008.5 ms)
 Reasoning & Tool Trace:
   [Step 0] (query_received) Received user query.
       query: Can you book my flight to Tokyo for November 10?
   [Step 1] (llm_decision) Answered directly without invoking tools.
       tools_invoked_total: 0
   [Step 1] (final_answer) Produced final response.
-      answer_preview: I cannot book flights, reserve hotels, or make purchases—that is outside my scope. I can help you with destination visa notes, local customs, safety guidance, packing advice, and w
+      answer_preview: I cannot book flights or handle reservations, as my capabilities are strictly limited to providing travel planning information—such as visa requirements, best times to visit, local

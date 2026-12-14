@@ -17,7 +17,7 @@ class Settings(BaseModel):
     """Runtime settings for TripMate."""
 
     gemini_api_key: str | None = Field(default=None)
-    model_name: str = Field(default="gemini-2.5-flash")
+    model_name: str = Field(default="gemini-3.5-flash-lite")
     embedding_backend: Literal["local_tfidf", "gemini", "sentence_transformer"] = Field(
         default="local_tfidf"
     )
@@ -57,7 +57,7 @@ class Settings(BaseModel):
 
         return cls(
             gemini_api_key=api_key,
-            model_name=os.getenv("TRIPMATE_MODEL", "gemini-2.5-flash"),
+            model_name=os.getenv("TRIPMATE_MODEL", "gemini-3.5-flash-lite"),
             embedding_backend=backend,  # type: ignore[arg-type]
             embedding_model=os.getenv("TRIPMATE_EMBEDDING_MODEL", "gemini-embedding-001"),
             data_path=data_path,
