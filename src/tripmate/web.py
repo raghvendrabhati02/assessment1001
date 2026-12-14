@@ -385,7 +385,7 @@ HTML_UI = r"""<!DOCTYPE html>
     <header>
       <div class="brand">
         <h1>TripMate AI</h1>
-        <p>LangGraph travel assistant — FAISS destination RAG + live Open-Meteo weather</p>
+        <p>Agentic travel assistant — LangGraph · FAISS destination RAG · Open-Meteo forecasts & historical climate</p>
       </div>
       <div class="badges">
         <span class="badge">Cities: Tokyo · Paris · Cairo · Reykjavik</span>

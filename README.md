@@ -66,8 +66,8 @@ See [docs/architecture.md](docs/architecture.md) for full component details.
 ## 5. Installation Instructions
 
 ```bash
-git clone <your-repo-url>
-cd Task
+git clone https://github.com/raghvendrabhati02/assessment1001.git
+cd assessment1001
 python -m venv .venv
 # Windows PowerShell:
 .venv\Scripts\Activate.ps1
