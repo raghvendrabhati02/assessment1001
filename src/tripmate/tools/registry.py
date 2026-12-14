@@ -12,6 +12,8 @@ from tripmate.models import ToolCallRecord
 from tripmate.tools.destination_guide import DestinationGuideTool
 from tripmate.tools.weather import WeatherTool
 
+LOW_CONFIDENCE_RAG_THRESHOLD = 0.24
+
 
 class SearchDestinationGuideArgs(BaseModel):
     """Validated input schema for search_destination_guide."""
@@ -22,6 +24,13 @@ class SearchDestinationGuideArgs(BaseModel):
         description=(
             "Natural-language question or topic to look up in the destination guide "
             "(e.g., 'Tokyo packing tips and customs', 'Cairo visa requirements')."
+        ),
+    )
+    reason: str = Field(
+        default="",
+        description=(
+            "Concise 1-sentence explanation of why search_destination_guide is needed "
+            "for this query."
         ),
     )
 
@@ -38,6 +47,13 @@ class GetWeatherForecastArgs(BaseModel):
         ...,
         min_length=1,
         description="Target travel month (e.g. 'November') or ISO date (e.g. '2026-12-20').",
+    )
+    reason: str = Field(
+        default="",
+        description=(
+            "Concise 1-sentence explanation of why get_weather_forecast is needed "
+            "for this query."
+        ),
     )
 
 
@@ -87,12 +103,27 @@ class ToolRegistry:
         }
 
     def _run_destination_guide(self, args: SearchDestinationGuideArgs) -> dict[str, Any]:
-        chunks = self._destination_tool.search_destination_guide(args.query)
-        return {
+        scored = self._destination_tool.search_with_scores(args.query)
+        chunks = [text for text, _ in scored]
+        top_score = scored[0][1] if scored else 0.0
+        low_confidence = not chunks or top_score < LOW_CONFIDENCE_RAG_THRESHOLD
+        payload: dict[str, Any] = {
             "chunks": chunks,
             "count": len(chunks),
+            "top_score": top_score,
+            "low_confidence": low_confidence,
             "supported_destinations": self._destination_tool.supported_destinations,
         }
+        if not chunks:
+            payload["note"] = (
+                "No relevant destination guide entries met the similarity threshold."
+            )
+        elif low_confidence:
+            payload["note"] = (
+                "Low-confidence match: verify the returned [Destination: ...] tags match "
+                "the city requested by the user."
+            )
+        return payload
 
     def _run_weather_forecast(self, args: GetWeatherForecastArgs) -> dict[str, Any]:
         return self._weather_tool.get_weather_forecast(
@@ -106,17 +137,20 @@ class ToolRegistry:
         return dict(self._tools)
 
     def gemini_function_declarations(self) -> list[dict[str, Any]]:
-        """Build JSON-schema-style function declarations compatible with google-genai."""
+        """Build JSON-schema declarations compatible with google-genai (requiring reason)."""
         declarations: list[dict[str, Any]] = []
         for tool in self._tools.values():
             schema = tool.args_schema.model_json_schema()
+            props_schema = schema.get("properties", {})
             properties = {
                 prop_name: {
                     "type": prop_info.get("type", "string"),
                     "description": prop_info.get("description", ""),
                 }
-                for prop_name, prop_info in schema.get("properties", {}).items()
+                for prop_name, prop_info in props_schema.items()
             }
+            # Require `reason` in the LLM-facing schema so the model states why each tool is called.
+            required = list(dict.fromkeys([*schema.get("required", []), "reason"]))
             declarations.append(
                 {
                     "name": tool.name,
@@ -124,7 +158,7 @@ class ToolRegistry:
                     "parameters": {
                         "type": "object",
                         "properties": properties,
-                        "required": schema.get("required", []),
+                        "required": required,
                     },
                 }
             )
@@ -139,14 +173,20 @@ class ToolRegistry:
     ) -> ToolCallRecord:
         """Validate arguments, invoke the tool with exception isolation, and return audit record."""
         start = time.perf_counter()
+        args_copy = dict(raw_args or {})
+        effective_reason = str(args_copy.get("reason") or reason or "").strip()
+        if not effective_reason:
+            effective_reason = f"Invoked {tool_name} to gather relevant travel data."
+
+        clean_args = {k: v for k, v in args_copy.items() if k != "reason"}
         registered = self._tools.get(tool_name)
         if registered is None:
             elapsed = (time.perf_counter() - start) * 1000
             return ToolCallRecord(
                 step=step,
                 tool_name=tool_name,
-                arguments=raw_args,
-                reason=reason,
+                arguments=clean_args,
+                reason=effective_reason,
                 result={"error": f"Unknown tool '{tool_name}'."},
                 success=False,
                 error=f"Unknown tool '{tool_name}'.",
@@ -154,7 +194,9 @@ class ToolRegistry:
             )
 
         try:
-            validated = registered.args_schema.model_validate(raw_args or {})
+            validated = registered.args_schema.model_validate(
+                {**clean_args, "reason": effective_reason}
+            )
             result = registered.handler(validated)
             elapsed = (time.perf_counter() - start) * 1000
 
@@ -164,11 +206,12 @@ class ToolRegistry:
                 success = False
                 tool_error = str(result.get("error") or "Tool returned error status.")
 
+            logged_args = validated.model_dump(exclude={"reason"})
             return ToolCallRecord(
                 step=step,
                 tool_name=tool_name,
-                arguments=validated.model_dump(),
-                reason=reason,
+                arguments=logged_args,
+                reason=effective_reason,
                 result=result,
                 success=success,
                 error=tool_error,
@@ -180,8 +223,8 @@ class ToolRegistry:
             return ToolCallRecord(
                 step=step,
                 tool_name=tool_name,
-                arguments=raw_args,
-                reason=reason,
+                arguments=clean_args,
+                reason=effective_reason,
                 result={"error": msg},
                 success=False,
                 error=msg,
@@ -193,8 +236,8 @@ class ToolRegistry:
             return ToolCallRecord(
                 step=step,
                 tool_name=tool_name,
-                arguments=raw_args,
-                reason=reason,
+                arguments=clean_args,
+                reason=effective_reason,
                 result={"error": msg},
                 success=False,
                 error=msg,

@@ -69,25 +69,29 @@ class DemoScriptedLLM:
                 )
             )
 
-        # Single-tool RAG query
-        if "custom" in lowered or "paris" in lowered:
+        # Single-tool RAG query (visa or customs)
+        if "visa" in lowered or "custom" in lowered or "paris" in lowered:
             if not tool_messages:
+                q_text = (
+                    "Tokyo visa and entry requirements"
+                    if "visa" in lowered
+                    else "Paris local customs greeting tipping"
+                )
                 return LLMResponse(
-                    text="Checking destination knowledge base for Paris local customs.",
+                    text="Checking destination knowledge base.",
                     tool_calls=[
                         LLMToolCall(
                             name="search_destination_guide",
-                            arguments={"query": "Paris local customs greeting tipping"},
-                            reason="Retrieve cultural etiquette guidelines for Paris.",
+                            arguments={
+                                "query": q_text,
+                                "reason": "Retrieve relevant destination guide policy details.",
+                            },
                         )
                     ],
                 )
             chunks = tool_messages[0].tool_result["chunks"]
             return LLMResponse(
-                text=(
-                    "Here are key local customs in Paris based on the destination guide:\n"
-                    f"- {chunks[0]}"
-                )
+                text=f"Based on the destination guide:\n- {chunks[0]}"
             )
 
         # Single-tool Weather query
@@ -137,7 +141,7 @@ def main() -> int:
     agent = create_agent(settings=settings, llm_client=llm_override)
 
     queries = [
-        "What are the local customs I should know before visiting Paris?",
+        "What are the visa and entry requirements for Tokyo?",
         "What is the weather like in Reykjavik in January?",
         "What should I pack for Tokyo in November?",
         "Can you book my flight to Tokyo for November 10?",

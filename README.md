@@ -1,60 +1,70 @@
-# TripMate — Agentic AI Travel Planning Assistant
+# TripMate AI — Agentic Travel Assistant
 
-TripMate is a modular Python AI agent that helps travelers plan trips by dynamically deciding which tools to invoke for natural-language questions covering **visa/entry rules**, **best time to visit**, **local customs**, **packing advice**, **safety notes**, and **weather forecasts**.
+## 1. Project Overview
 
-Instead of brittle keyword routing or hardcoded scripts, TripMate uses native LLM function calling (`google-genai`) paired with:
-- A **FAISS-backed RAG tool** (`search_destination_guide`) over a structured 4-city destination knowledge base (`Tokyo`, `Paris`, `Cairo`, `Reykjavik`).
-- A **keyless live Weather tool** (`get_weather_forecast`) powered by Open-Meteo (supporting both 16-day forecasts for upcoming dates and historical monthly climate baselines for any month).
-- Full **reasoning & tool-call tracing**, structured JSONL logging, input validation, and out-of-scope refusal.
+TripMate AI is a modular Python AI agent built to help travelers plan trips by answering natural-language questions about **visa and entry requirements**, **best time to visit**, **local customs**, **packing advice**, **safety notes**, and **weather forecasts**.
+
+Rather than relying on fixed scripts or keyword-based tool routing, TripMate uses a **LangGraph `StateGraph`** orchestrator with **Google Gemini (`google-genai`)** function calling to dynamically decide per query whether to answer directly, call one tool, or chain multiple tools together.
 
 ---
 
-## Project Structure
+## 2. Features
 
-```text
-├── data/
-│   └── destinations.json          # 4-city destination data pack (Tokyo, Paris, Cairo, Reykjavik)
-├── docs/
-│   └── architecture.md            # Standalone architecture diagram and flow notes
-├── examples/
-│   ├── example_traces.txt         # Human-readable example runs (RAG, Weather, Multi-tool, Out-of-scope)
-│   └── example_traces.jsonl       # Structured JSONL trace logs from the example runs
-├── scripts/
-│   └── run_demo.py                # Reproducible demo script (--live or offline demo LLM with real tools)
-├── src/tripmate/
-│   ├── config.py                  # Environment variable configuration via python-dotenv + Pydantic
-│   ├── logging_config.py          # Structured JSON formatter & trace file persistence
-│   ├── models.py                  # Shared Pydantic schemas (WeatherForecast, AgentResponse, etc.)
-│   ├── cli.py                     # Single-query and interactive CLI (--verbose, --json)
-│   ├── rag/
-│   │   ├── chunker.py             # Section-aware chunking with city/topic context headers
-│   │   ├── embeddings.py          # Pluggable Embedder (local_tfidf, gemini, sentence_transformer)
-│   │   └── knowledge_base.py      # FAISS IndexFlatIP ingestion & hybrid city-affinity retrieval
-│   ├── tools/
-│   │   ├── destination_guide.py   # Module 2: search_destination_guide(query: str) -> list[str]
-│   │   ├── weather.py             # Module 3: get_weather_forecast(city: str, date_or_month: str) -> dict
-│   │   └── registry.py            # Tool schemas, Pydantic arg validation, exception isolation
-│   └── agent/
-│       ├── prompts.py             # System prompt governing tool use, multi-tool synthesis, and scope
-│       ├── llm_client.py          # LLMClient protocol & GeminiLLMClient (google-genai SDK)
-│       └── orchestrator.py        # TripMateAgent ReAct loop, trace builder, error fallbacks
-└── tests/
-    ├── test_destination_guide.py  # Unit tests for chunking & FAISS RAG retrieval
-    ├── test_weather_tool.py       # Unit tests for Open-Meteo parsing, errors, timeouts (MockTransport)
-    ├── test_tool_selection.py     # Unit tests for single-tool, multi-tool, no-tool, validation & max steps
-    ├── test_integration.py        # End-to-end multi-tool packing flow + JSONL trace verification
-    └── test_cli_and_config.py     # Configuration, declaration schema, and CLI tests
+- **LangGraph Orchestration (`StateGraph`):** Explicit graph nodes for input validation, LLM reasoning, isolated tool execution, response finalization, and step-limit fallback.
+- **Dynamic Zero/Single/Multi-Tool Routing:** Handles out-of-scope refusals (0 tools), visa/customs/weather lookups (1 tool), and packing recommendations combining RAG + Weather (2 tools).
+- **FAISS-Backed Destination RAG (`search_destination_guide`):** Section-aware chunking with provenance headers (`[Destination: City, Country | Topic: Topic]`), cosine similarity via `IndexFlatIP`, confidence scoring, and city-affinity ranking over 4 cities (`Tokyo`, `Paris`, `Cairo`, `Reykjavik`).
+- **Live Keyless Weather Tool (`get_weather_forecast`):** Open-Meteo geocoding paired with `/v1/forecast` (0–15 days ahead, `data_type: forecast`) and `/v1/archive` (monthly/historical baselines, `data_type: historical_climatology`).
+- **Observable Reasoning & Tool Trace:** Every trace captures query receipt, tool-selection decisions with **non-null LLM `why` explanations**, arguments, execution category (`rag` / `weather`), status, duration, concise output summary, and final response generation.
+- **CLI & Dark-Theme Web UI:** Terminal CLI (`--verbose`, `--json`) and FastAPI web interface with Markdown rendering, loading states, tool status pills, and readable trace cards.
+
+---
+
+## 3. Technology Stack
+
+- **Language:** Python 3.10+ (verified on Python 3.11.0)
+- **Agent Orchestration:** `langgraph` (`StateGraph`) + `google-genai` (`gemini-3.5-flash-lite`)
+- **Vector Store & Retrieval:** `faiss-cpu` (`IndexFlatIP`), `numpy`, pluggable embeddings (`local_tfidf`, `gemini`, `sentence_transformer`)
+- **Weather API & HTTP:** Open-Meteo Geocoding, Forecast, and Historical Archive APIs via `httpx`
+- **Validation & Config:** `pydantic`, `python-dotenv`
+- **Web & API:** `fastapi`, `uvicorn`
+- **Testing:** `pytest`
+
+---
+
+## 4. Architecture Diagram
+
+```mermaid
+flowchart TD
+    User([User Query]) --> Entry[CLI / FastAPI Web UI]
+    Entry --> Validate[LangGraph: validate_input]
+    Validate -->|Invalid| EndNode([END])
+    Validate -->|Valid| Reason[LangGraph: agent_reason<br/>GeminiLLMClient via google-genai]
+
+    Reason -->|LLM Error| EndNode
+    Reason -->|Tool Calls| Exec[LangGraph: execute_tools<br/>ToolRegistry + Pydantic]
+    Reason -->|No Tool Calls| Finalize[LangGraph: finalize_response]
+    Reason -->|Max Steps| Fallback[LangGraph: fallback_max_steps]
+
+    Exec -->|search_destination_guide| RAG[DestinationGuideTool<br/>FAISS IndexFlatIP]
+    RAG --> Data[(data/destinations.json)]
+
+    Exec -->|get_weather_forecast| Weather[WeatherTool<br/>Open-Meteo Geocoding]
+    Weather -->|<=15d Date| Forecast[(Open-Meteo Forecast API)]
+    Weather -->|Month / >15d| Archive[(Open-Meteo Archive API)]
+
+    Exec --> Reason
+    Finalize --> Logs[(logs/tripmate_traces.jsonl)]
+    Finalize --> EndNode
+    Fallback --> EndNode
+    EndNode --> User
 ```
 
+See [docs/architecture.md](docs/architecture.md) for full component details.
+
 ---
 
-## Setup & Run Instructions
+## 5. Installation Instructions
 
-### 1. Prerequisites
-- Python **3.10+** (verified on Python 3.11.0)
-- A Google Gemini API key (for live LLM inference)
-
-### 2. Installation
 ```bash
 git clone <your-repo-url>
 cd Task
@@ -68,93 +78,64 @@ pip install -r requirements.txt
 pip install -e .
 ```
 
-### 3. Configuration
-Copy `.env.example` to `.env` and add your Gemini API key:
+---
+
+## 6. Environment Configuration
+
+Copy `.env.example` to `.env` and set your Gemini API key (`.env` is gitignored):
+
 ```bash
 cp .env.example .env
 ```
-Key environment variables (all loaded via `src/tripmate/config.py`):
-- `GEMINI_API_KEY`: Your Gemini API key.
-- `TRIPMATE_MODEL`: Defaults to `gemini-3.5-flash-lite`.
-- `TRIPMATE_EMBEDDING_BACKEND`: `local_tfidf` (zero-download offline default), `gemini`, or `sentence_transformer`.
-- `TRIPMATE_MAX_AGENT_STEPS`: Max ReAct loop turns (default `6`).
-- `TRIPMATE_WEATHER_TIMEOUT_SEC`: HTTP timeout for Open-Meteo (default `8.0`).
-- `TRIPMATE_TRACE_LOG_FILE`: Path for structured JSONL logs (default `logs/tripmate_traces.jsonl`).
 
-### 4. Running TripMate
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | *(required for live LLM)* | Google Gemini API key |
+| `TRIPMATE_MODEL` | `gemini-3.5-flash-lite` | Gemini model used by `GeminiLLMClient` |
+| `TRIPMATE_EMBEDDING_BACKEND` | `local_tfidf` | `local_tfidf`, `gemini`, or `sentence_transformer` |
+| `TRIPMATE_EMBEDDING_MODEL` | `gemini-embedding-001` | Embedding model for `gemini` / `sentence_transformer` |
+| `TRIPMATE_MAX_AGENT_STEPS` | `6` | Maximum LangGraph reasoning iterations |
+| `TRIPMATE_WEATHER_TIMEOUT_SEC` | `8.0` | HTTP timeout for Open-Meteo requests |
+| `TRIPMATE_RAG_TOP_K` | `3` | Maximum chunks returned per RAG search |
+| `TRIPMATE_RAG_MIN_SCORE` | `0.10` | Cosine similarity floor to filter noise |
+| `TRIPMATE_TRACE_LOG_FILE` | `logs/tripmate_traces.jsonl` | Structured JSONL trace log destination |
 
-**Single query with full reasoning trace (`--verbose`):**
-```bash
-tripmate "What should I pack for Tokyo in November?" --verbose
+---
+
+## 7. How to Run the Project
+
+### Terminal CLI
+```powershell
+$env:PYTHONPATH="src"
+# Single query with reasoning trace:
+python -m tripmate.cli "What should I pack for Tokyo in November?" --verbose
+
+# Interactive chat loop:
+python -m tripmate.cli --verbose
 ```
-*(Or without editable install: `PYTHONPATH=src python -m tripmate.cli "What should I pack for Tokyo in November?" --verbose`)*
 
-**Interactive chat mode:**
-```bash
-tripmate --verbose
+### Localhost Web UI (FastAPI + Uvicorn)
+```powershell
+$env:PYTHONPATH="src"
+python -m uvicorn tripmate.web:app --host 127.0.0.1 --port 8000
 ```
+Open `http://127.0.0.1:8000` in your browser.
 
-**Localhost web UI (FastAPI + Uvicorn):**
-```bash
-PYTHONPATH=src python -m uvicorn tripmate.web:app --host 127.0.0.1 --port 8000
-# Open http://127.0.0.1:8000
-```
-
-**Run the 4-scenario demo script (live Gemini or offline demo LLM with real RAG + live Open-Meteo):**
-```bash
-# With GEMINI_API_KEY configured:
+### 4-Scenario Live Demo Script
+```powershell
+$env:PYTHONPATH="src"
 python scripts/run_demo.py --live
-
-# Without an API key (uses scripted LLM decisions + real FAISS RAG + live Open-Meteo):
-python scripts/run_demo.py
-```
-
-### 5. Running Tests
-```bash
-python -m pytest -v
 ```
 
 ---
 
-## Architecture Overview
+## 8. Tool Schemas & Descriptions Provided to the LLM
 
-```mermaid
-flowchart TD
-    User([User Query]) --> CLI[CLI / Python API]
-    CLI --> Agent[TripMateAgent Orchestrator<br/>Validation + Tool Loop + Trace Builder]
+`ToolRegistry.gemini_function_declarations()` dynamically builds JSON schemas from Pydantic models in [src/tripmate/tools/registry.py](src/tripmate/tools/registry.py). Both schemas require a `reason` field so the LLM records *why* each tool is invoked before execution strips `reason` and calls the clean Python tool signature.
 
-    Agent -->|Messages + Tool Declarations| LLM[GeminiLLMClient<br/>google-genai SDK]
-    LLM -->|Tool Calls or Final Answer| Agent
-
-    Agent --> Registry[ToolRegistry<br/>Pydantic Validation + Error Isolation]
-    Registry -->|search_destination_guide| RAG[DestinationGuideTool<br/>FAISS IndexFlatIP + Section Chunker]
-    RAG --> Data[(data/destinations.json)]
-
-    Registry -->|get_weather_forecast| Weather[WeatherTool<br/>Open-Meteo Geocoding]
-    Weather -->|Dates <= 15 days| Forecast[(Open-Meteo Forecast API)]
-    Weather -->|Months / Future Dates| Archive[(Open-Meteo Archive API)]
-
-    Agent -->|JSONL Events| Logs[(logs/tripmate_traces.jsonl)]
-    Agent -->|Answer + Trace| User
-```
-
-**Request Flow:**
-1. `TripMateAgent.run()` validates input (non-empty, length-bounded) and starts a reasoning trace.
-2. `GeminiLLMClient` evaluates the query against the system prompt and tool declarations.
-3. If tools are needed, `ToolRegistry.execute()` validates arguments with Pydantic, isolates exceptions/timeouts, records execution latency, and feeds tool results back into the conversation.
-4. Once sufficient context is gathered (or immediately for out-of-scope / clarification queries), the LLM synthesizes a grounded answer and returns an `AgentResponse` containing both the answer and the step-by-step trace.
-
-See [docs/architecture.md](docs/architecture.md) for full details.
-
----
-
-## Tool Schemas (Provided to the LLM)
-
-`ToolRegistry.gemini_function_declarations()` dynamically generates these JSON-schema declarations from Pydantic models in `src/tripmate/tools/registry.py`:
-
-### 1. `search_destination_guide`
+### 1. `search_destination_guide(query: str) -> list[str]`
 - **Description:** *"Search TripMate's destination knowledge base for visa/entry requirements, best time to visit, local customs, destination-specific packing tips, and safety notes. Currently indexed destinations: Tokyo, Japan, Paris, France, Cairo, Egypt, Reykjavik, Iceland."*
-- **Parameters:**
+- **LLM Schema Parameters:**
   ```json
   {
     "type": "object",
@@ -162,15 +143,19 @@ See [docs/architecture.md](docs/architecture.md) for full details.
       "query": {
         "type": "string",
         "description": "Natural-language question or topic to look up in the destination guide (e.g., 'Tokyo packing tips and customs', 'Cairo visa requirements')."
+      },
+      "reason": {
+        "type": "string",
+        "description": "Concise 1-sentence explanation of why search_destination_guide is needed for this query."
       }
     },
-    "required": ["query"]
+    "required": ["query", "reason"]
   }
   ```
 
-### 2. `get_weather_forecast`
+### 2. `get_weather_forecast(city: str, date_or_month: str) -> dict`
 - **Description:** *"Retrieve weather conditions, temperature range in Celsius, and precipitation for a city and a specific date or month. Use this whenever weather, climate, temperature, or seasonal packing advice is requested."*
-- **Parameters:**
+- **LLM Schema Parameters:**
   ```json
   {
     "type": "object",
@@ -182,119 +167,157 @@ See [docs/architecture.md](docs/architecture.md) for full details.
       "date_or_month": {
         "type": "string",
         "description": "Target travel month (e.g. 'November') or ISO date (e.g. '2026-12-20')."
+      },
+      "reason": {
+        "type": "string",
+        "description": "Concise 1-sentence explanation of why get_weather_forecast is needed for this query."
       }
     },
-    "required": ["city", "date_or_month"]
+    "required": ["city", "date_or_month", "reason"]
   }
   ```
 
 ---
 
-## Example Runs & Traces
+## 9. Four Example Queries with Actual Execution Traces
 
-The traces below were captured live via `python scripts/run_demo.py --live` using `gemini-3.5-flash-lite`, the FAISS destination guide, and live Open-Meteo APIs (full outputs are saved in [examples/example_traces.txt](examples/example_traces.txt) and [examples/example_traces.jsonl](examples/example_traces.jsonl)).
+All four traces below were captured live via `python scripts/run_demo.py --live` (`gemini-3.5-flash-lite`, LangGraph `StateGraph`, FAISS RAG, and Open-Meteo). Full traces are stored in [examples/example_traces.txt](examples/example_traces.txt) and [examples/example_traces.jsonl](examples/example_traces.jsonl).
 
-### Example 1 — Single-Tool (RAG Only)
-- **Input:** `"What are the local customs I should know before visiting Paris?"`
+### Example 1 — Visa Question (RAG Only)
+- **Query:** `"What are the visa and entry requirements for Tokyo?"`
 - **Trace:**
   ```text
   [Step 0] (query_received) Received user query.
   [Step 1] (llm_decision) Selected 1 tool(s) to invoke.
-      planned_calls: [{'tool': 'search_destination_guide', 'arguments': {'query': 'Paris local customs and etiquette'}}]
-  [Step 1] (tool_call) Executed search_destination_guide in 6.0 ms -> returned 3 Paris chunks (Local Customs, Safety Notes, Packing Tips)
-  [Step 2] (llm_decision) Synthesized final answer after 1 tool call(s).
+      planned_calls: [{'tool': 'search_destination_guide', 'arguments': {'query': 'Tokyo visa and entry requirements'}, 'why': 'Checking entry requirements and visa rules for travelers visiting Tokyo, Japan.'}]
+  [Step 1] (tool_call) Executed search_destination_guide in 4.4 ms
+      why: Checking entry requirements and visa rules for travelers visiting Tokyo, Japan.
+      result_summary: {'count': 3, 'top_score': 0.4455, 'low_confidence': False, 'chunks': ['[Destination: Tokyo, Japan | Topic: Visa & Entry] ...']}
+  [Step 2] (llm_decision) Synthesized final answer from 1 tool call(s) (search_destination_guide).
+  [Step 2] (final_answer) Produced final response.
   ```
-- **Output:** Explains greeting with *"Bonjour"* / *"Bonsoir"*, France's included *"service compris"* tipping etiquette (optional 5–10% for exceptional service), and keeping conversation volume moderate in cafes and on the Metro.
+- **Output Summary:** Details 90-day visa-free tourist entry for US/UK/EU/Canada/Australia passport holders, passport validity, and pre-arrival Visit Japan Web QR declarations.
 
-### Example 2 — Single-Tool (Weather Only)
-- **Input:** `"What is the weather like in Reykjavik in January?"`
+### Example 2 — Weather Question (Weather Only)
+- **Query:** `"What is the weather like in Reykjavik in January?"`
 - **Trace:**
   ```text
   [Step 0] (query_received) Received user query.
   [Step 1] (llm_decision) Selected 1 tool(s) to invoke.
-      planned_calls: [{'tool': 'get_weather_forecast', 'arguments': {'date_or_month': 'January', 'city': 'Reykjavik'}}]
-  [Step 1] (tool_call) Executed get_weather_forecast in 10629.8 ms
-      result: {'city': 'Reykjavik, Iceland', 'date_or_month': 'January', 'status': 'ok', 'source': 'open-meteo-archive', 'conditions': 'cold, typically overcast', 'temp_range_c': [-2.1, 1.9], 'precipitation_mm': 45.8}
-  [Step 2] (llm_decision) Synthesized final answer after 1 tool call(s).
+      planned_calls: [{'tool': 'get_weather_forecast', 'arguments': {'date_or_month': 'January', 'city': 'Reykjavik'}, 'why': 'Checking historical seasonal weather conditions in Reykjavik for January to provide accurate temperature and precipitation baselines.'}]
+  [Step 1] (tool_call) Executed get_weather_forecast in 2291.2 ms
+      result_summary: {'city': 'Reykjavik, Iceland', 'date_or_month': 'January', 'status': 'ok', 'data_type': 'historical_climatology', 'source': 'open-meteo-archive', 'conditions': 'cold, typically overcast', 'temp_range_c': [-2.1, 1.9], 'precipitation_mm': 45.8}
+  [Step 2] (llm_decision) Synthesized final answer from 1 tool call(s) (get_weather_forecast).
   ```
-- **Output:** `"In January, Reykjavik experiences cold, typically overcast weather. The temperature generally ranges from a low of -2.1°C to a high of 1.9°C. You can also expect some precipitation, with an average of around 45.8 mm for the month."`
+- **Output Summary:** Reports `-2.1°C to 1.9°C`, cold overcast conditions, `45.8 mm` precipitation, and explicitly notes the figures come from historical seasonal climatology.
 
-### Example 3 — Multi-Tool Reasoning (RAG + Weather Combined)
-- **Input:** `"What should I pack for Tokyo in November?"`
+---
+
+## 10. Multi-Tool Execution Example (Packing Query: RAG + Weather)
+
+- **Query:** `"What should I pack for Tokyo in November?"`
 - **Trace:**
   ```text
   [Step 0] (query_received) Received user query.
   [Step 1] (llm_decision) Selected 2 tool(s) to invoke.
       planned_calls:
-        1. search_destination_guide({'query': 'Tokyo packing tips and customs'})
-        2. get_weather_forecast({'city': 'Tokyo', 'date_or_month': 'November'})
-  [Step 1] (tool_call) Executed search_destination_guide in 1.0 ms -> Tokyo Packing Tips, Safety Notes, Local Customs
-  [Step 1] (tool_call) Executed get_weather_forecast in 10063.9 ms -> {'city': 'Tokyo, Japan', 'conditions': 'chilly, typically overcast', 'temp_range_c': [7.7, 15.9], 'precipitation_mm': 127.0}
-  [Step 2] (llm_decision) Synthesized final answer after 2 tool call(s).
+        - search_destination_guide({'query': 'Tokyo packing tips and customs'})
+          why: Retrieve destination-specific packing tips and cultural considerations for Tokyo.
+        - get_weather_forecast({'date_or_month': 'November', 'city': 'Tokyo'})
+          why: Retrieve the expected temperature range and weather conditions for Tokyo in November to guide clothing choices.
+  [Step 1] (tool_call) Executed search_destination_guide in 1.0 ms (top_score: 0.3337, low_confidence: False)
+  [Step 1] (tool_call) Executed get_weather_forecast in 3672.3 ms -> {'city': 'Tokyo, Japan', 'data_type': 'historical_climatology', 'conditions': 'chilly, typically overcast', 'temp_range_c': [7.7, 15.9], 'precipitation_mm': 127.0}
+  [Step 2] (llm_decision) Synthesized final answer from 2 tool call(s) (search_destination_guide, get_weather_forecast).
+  [Step 2] (final_answer) Produced final response.
   ```
-- **Output:** Synthesizes November's chilly `7.7°C to 15.9°C` / `127.0 mm` weather (layers, medium coat, compact umbrella) with Tokyo-specific guide insights (easy slip-on walking shoes for shrines/ryokan, coin pouch + yen cash alongside Suica/PASMO, Type A adapter, small trash pouch, and earthquake alert app).
+- **Output Summary:** Synthesizes `7.7°C–15.9°C` / `127.0 mm` rainfall layering advice (sweaters, medium-weight coat, compact umbrella) with Tokyo guide essentials (easy slip-on walking shoes for temples/ryokan, coin pouch + yen cash alongside Suica/PASMO, Type A 100V plug adapter, small trash pouch, and earthquake alert app).
 
-### Example 4 — Out-of-Scope Handling (Zero Tools)
-- **Input:** `"Can you book my flight to Tokyo for November 10?"`
+---
+
+## 11. Out-of-Scope Example (Zero Tools)
+
+- **Query:** `"Can you book my flight to Tokyo for November 10?"`
 - **Trace:**
   ```text
   [Step 0] (query_received) Received user query.
-  [Step 1] (llm_decision) Answered directly without invoking tools. (status=out_of_scope)
+  [Step 1] (llm_decision) Declined out-of-scope request directly without calling tools. (status=out_of_scope)
   [Step 1] (final_answer) Produced final response.
   ```
-- **Output:** `"I cannot book flights or handle reservations, as my capabilities are strictly limited to providing travel planning information—such as visa requirements, best times to visit, local customs, packing advice, safety notes, and weather forecasts."`
+- **Output:** *"I cannot book flights or make reservations for you. TripMate can help you with travel planning information such as visa and entry requirements, best times to visit, local customs, safety notes, packing advice, and weather forecasts for supported destinations..."*
 
 ---
 
-## Design Decisions & Assumptions
+## 12. Design Decisions & Assumptions
 
-1. **Direct SDK Orchestrator vs. Heavy Agent Framework:**
-   Implemented a clean, explicit ReAct loop directly over `google-genai` behind an `LLMClient` protocol instead of pulling in a heavy graph framework. With 2 tools and a small bounded loop (`max_steps=6`), direct orchestration keeps tool schemas, reasoning traces, and error isolation completely transparent and easily testable without network dependency.
-2. **Section-Aware Chunking + City-Affinity FAISS Retrieval:**
-   Each destination section is chunked with sentence-boundary splitting and prefixed with `[Destination: <City>, <Country> | Topic: <Topic>]` so chunks never lose provenance. During retrieval (`DestinationKnowledgeBase.search`), FAISS `IndexFlatIP` cosine similarity is combined with a soft city-affinity boost when an indexed city is explicitly named—preventing cross-city keyword collisions (e.g., `"Tokyo local customs"` matching Cairo's `"local customs"`) while keeping purely semantic queries without a city name (e.g., `"shower before geothermal pools"`) working cleanly.
-3. **Pluggable Embedding Backends:**
-   `LocalTfidfEmbedder` (word unigrams/bigrams + character 4-grams, L2-normalized) is the default so the project runs and tests in milliseconds offline with zero model downloads, while `GeminiEmbedder` (`gemini-embedding-001`) and `SentenceTransformerEmbedder` (`all-MiniLM-L6-v2`) can be enabled via `TRIPMATE_EMBEDDING_BACKEND`.
-4. **Open-Meteo Forecast + Archive Hybrid for Weather:**
-   Short-range dates (0–15 days ahead) query Open-Meteo's `/v1/forecast` endpoint; month names (`"November"`) or distant future dates query `/v1/archive` for the most recent completed corresponding calendar month to produce realistic seasonal baselines, all behind a consistent `WeatherForecast` schema and `httpx` timeout/error handling.
-5. **Sample Destination Data Pack:**
-   Since no external data file was supplied in the workspace, `data/destinations.json` provides a structured 4-city pack (`Tokyo`, `Paris`, `Cairo`, `Reykjavik`). Any JSON file matching the schema can be swapped in via `TRIPMATE_DATA_PATH`.
+1. **LangGraph `StateGraph` + Protocol-Abstracted `LLMClient`:** LangGraph manages explicit state transitions (`validate_input → agent_reason → execute_tools → finalize_response`) while speaking a normalized `LLMClient` interface so `GeminiLLMClient` runs live and offline tests exercise the exact same compiled graph deterministically.
+2. **LLM-Generated `reason` Parameter in Tool Schemas:** Rather than exposing raw hidden chain-of-thought or leaving `reason: null`, tool schemas require a concise `reason` argument from the LLM and strip it before calling the underlying tool function.
+3. **Section-Aware Chunking + City-Affinity FAISS Retrieval:** Chunks keep `[Destination: City, Country | Topic: Topic]` prefixes and sentence overlap. Retrieval pairs FAISS `IndexFlatIP` cosine similarity with a soft city-affinity boost when an indexed city is explicitly named, preventing cross-city keyword collisions while preserving pure semantic lookup for city-less queries.
+4. **Open-Meteo Forecast vs. Archive Distinction:** Dates within 15 days hit `/v1/forecast` (`data_type: forecast`); month names or distant dates hit `/v1/archive` (`data_type: historical_climatology`).
+5. **Destination Data Pack Assumption:** Since no external file was provided in the workspace, [data/destinations.json](data/destinations.json) contains a structured 4-city pack; alternate packs matching the JSON schema can be configured via `TRIPMATE_DATA_PATH`.
 
 ---
 
-## Known Limitations
+## 13. Error Handling
 
-- **Destination Guide Coverage:** The RAG guide only covers the 4 indexed cities (`Tokyo`, `Paris`, `Cairo`, `Reykjavik`). Queries about other cities will receive weather data (globally supported via Open-Meteo) but must be declined for destination guide details.
-- **Single-Turn CLI State:** Each `agent.run(query)` call is stateless; follow-up turns in the interactive CLI do not yet persist multi-turn conversation history across prompts.
-- **Seasonal Baseline Granularity:** Open-Meteo archive lookups summarize a single completed calendar year's month rather than a 10–30 year climatology average, and do not account for rare anomalous weather events.
-- **Lexical Default Embedder:** `local_tfidf` handles morphology via character 4-grams but does not capture deep semantic synonyms (e.g., `"attire"` vs `"clothing"`) as well as `gemini` or `sentence_transformer` embeddings.
+| Failure Scenario | Handling Mechanism |
+| --- | --- |
+| Empty or oversized query (`>2000` chars) | Caught in `validate_input` node before any LLM/tool call (`status="error"`). |
+| Unknown / non-alphabetic city | Rejected in `WeatherTool` validation or empty Open-Meteo geocoding (`data_type="error"`). |
+| Unrecognized date or incomplete API payload | Structured `WeatherForecast(status="error", ...)` returned instead of guessing. |
+| Weather API timeout / HTTP 5xx | Caught via `httpx.TimeoutException` / `HTTPError`; logged and reported transparently. |
+| RAG retrieval error or low confidence | `ToolRegistry.execute` isolates exceptions into `tool_error`; `low_confidence` flags weak matches. |
+| Invalid tool args or infinite tool loop | Pydantic `ValidationError` isolated per call; `max_steps` routes to `fallback_max_steps`. |
+| LLM provider error / missing API key | `agent_reason` catches provider errors cleanly; CLI fails fast with exit code `1`. |
 
 ---
 
-## Suggested Future Improvements
+## 14. Testing Instructions & Results
 
-- Add **conversation memory** (session-scoped message history with sliding window summarization) for multi-turn trip planning in the CLI/API.
-- Switch default embeddings in production to dense vectors (`gemini-embedding-001` or `bge-small-en-v1.5`) with **disk-persisted FAISS indexes** and multi-year climate normals.
-- Add **async tool execution** (`asyncio.gather` + `httpx.AsyncClient`) so multi-tool calls like RAG + Weather execute concurrently rather than sequentially.
-- Add an **automated LLM-judge / live evaluation suite** measuring tool-selection precision/recall and groundedness across 30+ real queries.
+Run the full automated test suite (uses `ScriptedLLMClient` and `httpx.MockTransport` so no API costs or network access are required):
+
+```bash
+python -m pytest -v
+```
+
+**Latest Verified Result:** **30 passed** across:
+- [tests/test_destination_guide.py](tests/test_destination_guide.py) (chunking, FAISS retrieval across all 4 cities, score ordering, empty/unrelated queries)
+- [tests/test_weather_tool.py](tests/test_weather_tool.py) (short-range forecast, monthly archive climatology, unknown city, incomplete payload, timeout, HTTP 503, input validation)
+- [tests/test_tool_selection.py](tests/test_tool_selection.py) (RAG-only, weather-only, multi-tool packing, out-of-scope, ambiguous clarification, empty/oversized input, tool validation error, LLM failure, RAG failure, max-step guard, non-null trace checks)
+- [tests/test_integration.py](tests/test_integration.py) (end-to-end LangGraph multi-tool packing flow + JSONL trace verification)
+- [tests/test_cli_and_config.py](tests/test_cli_and_config.py) & [tests/test_web.py](tests/test_web.py) (settings, Gemini schema declarations, CLI exit/verbose output, FastAPI `/`, `/api/health`, `/api/chat`)
+
+---
+
+## 15. Known Limitations
+
+- **Destination Guide Scope:** Only 4 cities are indexed in `data/destinations.json`; queries about other cities must fall back to Open-Meteo weather only.
+- **Stateless Requests:** Each `TripMateAgent.run()` invocation is single-turn without cross-turn session memory.
+- **Single-Year Archive Baseline:** Monthly climate baselines summarize one completed year's calendar month rather than a 30-year climate normal.
+- **Lexical Default Embedder:** `local_tfidf` works offline in milliseconds but captures deep semantic synonyms less effectively than `gemini` or `sentence_transformer` embeddings.
+
+---
+
+## 16. Future Improvements
+
+- Persist multi-turn conversation memory via LangGraph checkpointers (`MemorySaver` / SQLite) for follow-up questions.
+- Use dense embeddings (`gemini-embedding-001`) with disk-persisted FAISS indexes and multi-year climate normals.
+- Execute independent multi-tool calls concurrently (`asyncio.gather` + `httpx.AsyncClient`).
+- Add an automated live evaluation benchmark over 30+ queries to track tool-selection accuracy and groundedness.
 
 ---
 
 ## Scalability Considerations
 
 1. **Scaling RAG from 4 Cities to Several Hundred:**
-   - Move from raw in-memory `IndexFlatIP` + JSON file to a **two-stage retrieval pipeline**: metadata pre-filtering (`city`, `country`, `topic` in Qdrant/pgvector/Milvus or FAISS `IndexIVFPQ` / HNSW partitioned by region) followed by a lightweight **cross-encoder reranker** on the top 15–20 candidates.
-   - Persist pre-computed embeddings and run **incremental ingestion pipelines** keyed by content hash so adding or updating one city does not re-embed the entire corpus.
-   - Use dense semantic embeddings (`gemini-embedding-001` or `text-embedding-3-small`) combined with BM25 hybrid search (Reciprocal Rank Fusion) to preserve exact proper-noun recall (e.g., `"Suica"`, `"ETIAS"`) across hundreds of destinations.
-
-2. **Avoiding Redundant Tool Calls or LLM Calls for Repeated/Similar Queries:**
-   - **Exact & Semantic Caching:** Cache normalized tool outputs (e.g., `(city, month)` weather baselines with a 24h TTL for seasonal queries and 1–3h TTL for short-range forecasts) in Redis/in-memory LRU.
-   - **Semantic Query Cache:** Embed incoming user queries and check a fast cache index (cosine similarity > 0.96) before invoking the orchestrator LLM; also deduplicate identical tool calls within a single agent trace.
-
-3. **Reducing LLM API Costs at Higher Query Volume:**
-   - **Model Tiering / Routing:** Use a fast, low-cost model (`gemini-3.5-flash-lite`) for tool selection and simple lookups, escalating to a larger reasoning model only for complex multi-destination comparisons.
-   - **Prompt & Context Compression:** Keep system prompts concise, cap `rag_top_k` tightly (`2–3` chunks), and strip verbose metadata before feeding tool outputs back to the synthesis step.
-   - **Early Guardrails:** Validate inputs and catch obvious out-of-scope/unsupported patterns cheaply before invoking the LLM.
-
-4. **Keeping Tool-Selection Latency Low as the Tool Catalog Grows:**
-   - **Dynamic Tool Retrieval (Tool RAG):** Instead of stuffing 30–50 tool JSON schemas into every LLM context (which inflates token latency and degrades selection accuracy), index tool descriptions in a vector store and inject only the **top 3–5 relevant tools** per query.
-   - **Hierarchical Routing & Parallel Execution:** Group tools into high-level domains (e.g., `DestinationInfo`, `LiveTravelData`) or execute independent selected tools concurrently via `asyncio`.
+   - Replace in-memory `IndexFlatIP` with a two-stage pipeline: metadata-filtered vector search (e.g., `city`, `country`, `topic` in Qdrant/pgvector or partitioned FAISS `IndexIVFPQ`/HNSW) followed by a cross-encoder reranker on top candidates.
+   - Persist embeddings and run incremental, content-hashed ingestion jobs so updating one city never re-embeds the whole corpus.
+   - Pair dense semantic embeddings with BM25 hybrid retrieval (Reciprocal Rank Fusion) to preserve exact proper-noun recall (`Suica`, `ETIAS`) at scale.
+2. **Avoiding Redundant Tool Calls & LLM Calls:**
+   - Cache normalized tool responses in Redis (e.g., 24h TTL for monthly climate baselines, 1–3h TTL for short-range forecasts).
+   - Add a semantic query cache (cosine similarity > 0.96) before invoking LangGraph, and deduplicate repeated identical tool calls within a trace.
+3. **Reducing LLM API Costs at High Volume:**
+   - Route routine lookups through lightweight fast models (`gemini-3.5-flash-lite`), escalating only complex multi-destination comparisons to larger models.
+   - Cap `rag_top_k` tightly (`2–3` chunks), compress tool JSON payloads before synthesis, and enforce cheap input/scope validation before LLM calls.
+4. **Keeping Tool-Selection Latency Low as Tools Grow:**
+   - Introduce **Tool RAG** (index tool descriptions in a vector store and inject only the top 3–5 relevant schemas per query instead of dozens of schemas).
+   - Run independent selected tools concurrently via async execution in LangGraph.

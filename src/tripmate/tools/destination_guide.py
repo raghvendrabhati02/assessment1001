@@ -12,7 +12,7 @@ class DestinationGuideTool:
         self,
         knowledge_base: DestinationKnowledgeBase,
         top_k: int = 3,
-        min_score: float = 0.05,
+        min_score: float = 0.10,
     ) -> None:
         self._kb = knowledge_base
         self._top_k = top_k
@@ -22,6 +22,18 @@ class DestinationGuideTool:
     def supported_destinations(self) -> list[str]:
         """List destinations present in the ingested knowledge base."""
         return self._kb.supported_destinations()
+
+    def search_with_scores(self, query: str) -> list[tuple[str, float]]:
+        """Retrieve destination guide chunks paired with similarity scores."""
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("query must be a non-empty string.")
+
+        chunks = self._kb.search(
+            query=query.strip(),
+            top_k=self._top_k,
+            min_score=self._min_score,
+        )
+        return [(chunk.text, chunk.score) for chunk in chunks]
 
     def search_destination_guide(self, query: str) -> list[str]:
         """Search the destination knowledge base for relevant travel guide chunks.
@@ -33,12 +45,4 @@ class DestinationGuideTool:
         Returns:
             A list of the most relevant destination guide text chunks.
         """
-        if not isinstance(query, str) or not query.strip():
-            raise ValueError("query must be a non-empty string.")
-
-        chunks = self._kb.search(
-            query=query.strip(),
-            top_k=self._top_k,
-            min_score=self._min_score,
-        )
-        return [chunk.text for chunk in chunks]
+        return [text for text, _ in self.search_with_scores(query)]

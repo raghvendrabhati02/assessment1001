@@ -2,45 +2,37 @@
 
 ## System Overview
 
-TripMate uses a layered agentic architecture that cleanly separates:
-1. **Interface / CLI (`src/tripmate/cli.py`)**: Parses queries, toggles verbose trace output, and formats responses.
-2. **Agent / Orchestrator (`src/tripmate/agent/`)**: Implements a bounded ReAct-style tool-calling loop (`TripMateAgent`), system instructions (`prompts.py`), normalized LLM adapter (`GeminiLLMClient`), and structured trace recording.
-3. **Tool Layer (`src/tripmate/tools/`)**: Provides Pydantic-validated tool schemas (`ToolRegistry`), exception isolation, timing metrics, and the two core tools (`search_destination_guide`, `get_weather_forecast`).
-4. **Data & External Services (`src/tripmate/rag/`, Open-Meteo)**: Handles destination JSON ingestion, section-aware chunking, embedding generation, FAISS `IndexFlatIP` cosine retrieval, and live Open-Meteo geocoding/forecast/archive calls.
+TripMate uses a layered agentic architecture powered by **LangGraph (`StateGraph`)** that separates:
+1. **Interface Layer (`src/tripmate/cli.py`, `src/tripmate/web.py`)**: Interactive/single-query CLI (`--verbose`, `--json`) and dark-themed FastAPI web UI (`/` and `POST /api/chat`) with safe Markdown rendering and live trace cards.
+2. **LangGraph Orchestrator (`src/tripmate/agent/orchestrator.py`)**: Compiled `StateGraph` managing input validation (`validate_input`), LLM reasoning (`agent_reason`), isolated tool execution (`execute_tools`), response finalization (`finalize_response`), and max-step safeguards (`fallback_max_steps`).
+3. **Tool Layer (`src/tripmate/tools/`)**: `ToolRegistry` builds JSON-schema declarations (requiring a `reason` explanation per call), validates arguments with Pydantic, isolates exceptions/timeouts, and records latencies.
+4. **Data & External Services (`src/tripmate/rag/`, Open-Meteo)**: Section-aware chunking, pluggable embeddings (`local_tfidf`, `gemini`, `sentence_transformer`), FAISS `IndexFlatIP` cosine similarity with city-affinity ranking, and live Open-Meteo geocoding, forecast, and archive APIs.
 
-## Component & Request Flow Diagram
+## LangGraph & Component Flow Diagram
 
 ```mermaid
 flowchart TD
-    User([User Query]) --> CLI[CLI / Python API]
-    CLI --> Agent[TripMateAgent Orchestrator<br/>Input Validation + Step Loop + Trace Logger]
+    User([User Query]) --> Entry[CLI / FastAPI Web UI]
+    Entry --> Validate[LangGraph Node: validate_input]
+    Validate -->|Invalid Input| EndNode([END: Error Response])
+    Validate -->|Valid Query| Reason[LangGraph Node: agent_reason<br/>GeminiLLMClient via google-genai]
 
-    Agent -->|Messages + Tool Schemas| LLM[LLM Provider<br/>GeminiLLMClient via google-genai]
-    LLM -->|Tool Call Decision or Direct Answer| Agent
+    Reason -->|LLM Error| EndNode
+    Reason -->|Tool Calls & step < max_steps| Exec[LangGraph Node: execute_tools<br/>ToolRegistry + Pydantic Validation]
+    Reason -->|No Tool Calls| Finalize[LangGraph Node: finalize_response]
+    Reason -->|step >= max_steps| Fallback[LangGraph Node: fallback_max_steps]
 
-    Agent -->|Validated Args + Isolation| Registry[ToolRegistry]
+    Exec -->|search_destination_guide| RAGTool[DestinationGuideTool]
+    RAGTool --> KB[FAISS IndexFlatIP + City Affinity Boost]
+    KB --> DataPack[(data/destinations.json)]
 
-    Registry -->|search_destination_guide| RAGTool[DestinationGuideTool]
-    RAGTool --> KB[DestinationKnowledgeBase<br/>FAISS IndexFlatIP + City Affinity Boost]
-    KB --> Embedder[Pluggable Embedder<br/>Local TF-IDF / Gemini / SentenceTransformer]
-    KB --> DataPack[(data/destinations.json<br/>4-City Knowledge Pack)]
+    Exec -->|get_weather_forecast| WeatherTool[WeatherTool]
+    WeatherTool -->|<=15d Date| ForecastAPI[(Open-Meteo Forecast API)]
+    WeatherTool -->|Month / >15d| ArchiveAPI[(Open-Meteo Archive API)]
 
-    Registry -->|get_weather_forecast| WeatherTool[WeatherTool]
-    WeatherTool -->|Geocoding + <=15d Forecast| ForecastAPI[(Open-Meteo Forecast API)]
-    WeatherTool -->|Month / >15d Climatology| ArchiveAPI[(Open-Meteo Historical Archive API)]
-
-    Registry -->|Structured Tool Result| Agent
-    Agent -->|Synthesized Answer + Trace| CLI
-    Agent -->|JSONL Audit Events| Logs[(Structured Trace Logs<br/>logs/tripmate_traces.jsonl)]
-    CLI --> User
+    Exec -->|Tool Results appended to State| Reason
+    Finalize --> Logs[(logs/tripmate_traces.jsonl)]
+    Finalize --> EndNode
+    Fallback --> EndNode
+    EndNode --> User
 ```
-
-## Request Execution Sequence
-
-1. **Receive & Validate**: `TripMateAgent.run()` validates non-empty, bounded input and logs `query_received`.
-2. **Dynamic Tool Reasoning**: `GeminiLLMClient` receives conversation history, `system_instruction`, and JSON-schema function declarations for `search_destination_guide` and `get_weather_forecast`.
-   - **Out-of-scope / Ambiguous**: The LLM responds directly with zero tool calls (e.g., refusing flight booking or asking for a missing city).
-   - **Single-tool**: The LLM selects either `search_destination_guide` (visas, customs, safety) or `get_weather_forecast` (weather/climate).
-   - **Multi-tool**: For packing/preparation queries, the LLM invokes both tools so advice combines local cultural tips with real temperature/precipitation data.
-3. **Isolated Execution**: `ToolRegistry.execute()` validates arguments via Pydantic, traps exceptions/timeouts, measures latency, and emits `tool_call` / `tool_error` trace steps and JSONL log entries.
-4. **Synthesis**: Tool outputs are fed back as `FunctionResponse` turns; the LLM synthesizes one grounded natural-language answer returned alongside the full `AgentResponse.trace`.

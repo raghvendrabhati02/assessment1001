@@ -266,13 +266,14 @@ class WeatherTool:
         city_clean = city.strip() if isinstance(city, str) else ""
         date_clean = date_or_month.strip() if isinstance(date_or_month, str) else ""
 
-        if not city_clean:
+        if not city_clean or not any(ch.isalpha() for ch in city_clean):
             return WeatherForecast(
-                city="",
+                city=city_clean,
                 date_or_month=date_clean,
                 status="error",
+                data_type="error",
                 source="validation",
-                error="City name must not be empty.",
+                error="City name must be a non-empty valid city name (e.g. 'Tokyo', 'Paris').",
             ).model_dump()
 
         if not date_clean:
@@ -280,6 +281,7 @@ class WeatherTool:
                 city=city_clean,
                 date_or_month="",
                 status="error",
+                data_type="error",
                 source="validation",
                 error="date_or_month must not be empty. Provide a month name or ISO date.",
             ).model_dump()
@@ -296,22 +298,26 @@ class WeatherTool:
                         lat, lon, parsed_value
                     )
                     source = "open-meteo-forecast"
+                    data_type = "forecast"
                 else:
                     temp_range, precip, conditions, notes = self._fetch_monthly_normal(
                         lat, lon, parsed_value.month, today
                     )
                     source = "open-meteo-archive"
+                    data_type = "historical_climatology"
             else:
                 assert isinstance(parsed_value, int)
                 temp_range, precip, conditions, notes = self._fetch_monthly_normal(
                     lat, lon, parsed_value, today
                 )
                 source = "open-meteo-archive"
+                data_type = "historical_climatology"
 
             return WeatherForecast(
                 city=resolved_city,
                 date_or_month=date_clean,
                 status="ok",
+                data_type=data_type,
                 source=source,
                 conditions=conditions,
                 temp_range_c=temp_range,
@@ -324,6 +330,7 @@ class WeatherTool:
                 city=city_clean,
                 date_or_month=date_clean,
                 status="error",
+                data_type="error",
                 source="open-meteo",
                 error=str(exc),
             ).model_dump()
@@ -332,6 +339,7 @@ class WeatherTool:
                 city=city_clean,
                 date_or_month=date_clean,
                 status="error",
+                data_type="error",
                 source="open-meteo-geocoding",
                 error=str(exc),
             ).model_dump()
@@ -340,6 +348,7 @@ class WeatherTool:
                 city=city_clean,
                 date_or_month=date_clean,
                 status="error",
+                data_type="error",
                 source="open-meteo",
                 error=(
                     f"Weather API timed out after {self._timeout_sec}s while looking up "
@@ -351,6 +360,7 @@ class WeatherTool:
                 city=city_clean,
                 date_or_month=date_clean,
                 status="error",
+                data_type="error",
                 source="open-meteo",
                 error=f"Weather API request failed: {exc}",
             ).model_dump()

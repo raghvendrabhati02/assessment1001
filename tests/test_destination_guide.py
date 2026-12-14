@@ -90,7 +90,17 @@ def test_rag_empty_query_raises_value_error() -> None:
 
 def test_rag_unrelated_query_returns_empty_list() -> None:
     kb = DestinationKnowledgeBase(data_path=DEFAULT_DATA_PATH)
-    tool = DestinationGuideTool(knowledge_base=kb, top_k=3, min_score=0.05)
+    tool = DestinationGuideTool(knowledge_base=kb, top_k=3, min_score=0.10)
 
     results = tool.search_destination_guide("quantum entanglement superconductivity tensor")
     assert results == []
+
+
+def test_rag_search_with_scores_returns_descending_scores() -> None:
+    kb = DestinationKnowledgeBase(data_path=DEFAULT_DATA_PATH)
+    tool = DestinationGuideTool(knowledge_base=kb, top_k=3, min_score=0.10)
+
+    scored = tool.search_with_scores("Tokyo visa requirements")
+    assert scored
+    assert scored[0][1] >= scored[-1][1]
+    assert scored[0][1] > 0.24

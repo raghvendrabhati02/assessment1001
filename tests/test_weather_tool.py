@@ -47,6 +47,7 @@ def test_weather_short_range_forecast_returns_consistent_schema() -> None:
     result = tool.get_weather_forecast("Paris", "2026-12-18")
 
     assert result["status"] == "ok"
+    assert result["data_type"] == "forecast"
     assert result["city"] == "Paris, France"
     assert result["source"] == "open-meteo-forecast"
     assert result["temp_range_c"] == [3.2, 8.7]
@@ -83,6 +84,7 @@ def test_weather_monthly_climatology_uses_archive_api() -> None:
     result = tool.get_weather_forecast("Tokyo", "November")
 
     assert result["status"] == "ok"
+    assert result["data_type"] == "historical_climatology"
     assert result["city"] == "Tokyo, Japan"
     assert result["source"] == "open-meteo-archive"
     assert result["temp_range_c"] == [9.0, 17.0]
@@ -153,4 +155,10 @@ def test_weather_input_validation_errors() -> None:
 
     bad_date = tool.get_weather_forecast("Tokyo", "not-a-date")
     assert bad_date["status"] == "error"
+    assert bad_date["data_type"] == "error"
     assert "Unrecognized" in bad_date["error"]
+
+    numeric_city = tool.get_weather_forecast("12345", "April")
+    assert numeric_city["status"] == "error"
+    assert numeric_city["data_type"] == "error"
+    assert "valid city name" in numeric_city["error"]

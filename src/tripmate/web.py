@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
@@ -13,12 +12,12 @@ from pydantic import BaseModel, Field
 from tripmate.agent.orchestrator import TripMateAgent, create_agent
 from tripmate.config import Settings
 
-HTML_UI = """<!DOCTYPE html>
+HTML_UI = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TripMate — Agentic Travel Assistant</title>
+  <title>TripMate AI — Agentic Travel Assistant</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -29,6 +28,8 @@ HTML_UI = """<!DOCTYPE html>
       --muted: #94a3b8;
       --accent: #38bdf8;
       --accent-2: #22c55e;
+      --rag: #a78bfa;
+      --weather: #38bdf8;
       --warn: #f59e0b;
       --err: #ef4444;
     }
@@ -41,7 +42,7 @@ HTML_UI = """<!DOCTYPE html>
       min-height: 100vh;
     }
     .container {
-      max-width: 1060px;
+      max-width: 1120px;
       margin: 0 auto;
       padding: 28px 20px 48px;
     }
@@ -83,7 +84,11 @@ HTML_UI = """<!DOCTYPE html>
       padding: 18px;
       margin-bottom: 18px;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+      transition: border-color 0.2s ease;
     }
+    .card.state-ok { border-color: rgba(34, 197, 94, 0.45); }
+    .card.state-out_of_scope { border-color: rgba(245, 158, 11, 0.5); }
+    .card.state-error { border-color: rgba(239, 68, 68, 0.55); }
     .query-form {
       display: flex;
       gap: 10px;
@@ -111,10 +116,24 @@ HTML_UI = """<!DOCTYPE html>
       border-radius: 10px;
       cursor: pointer;
       font-size: 0.95rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
     }
     button.primary:disabled {
-      opacity: 0.6;
+      opacity: 0.65;
       cursor: wait;
+    }
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(8, 47, 73, 0.3);
+      border-top-color: #082f49;
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
     }
     .presets {
       display: flex;
@@ -137,10 +156,11 @@ HTML_UI = """<!DOCTYPE html>
     }
     .grid {
       display: grid;
-      grid-template-columns: 1.2fr 1fr;
+      grid-template-columns: 1.15fr 1fr;
       gap: 18px;
+      align-items: start;
     }
-    @media (max-width: 860px) {
+    @media (max-width: 900px) {
       .grid { grid-template-columns: 1fr; }
     }
     .section-title {
@@ -148,7 +168,7 @@ HTML_UI = """<!DOCTYPE html>
       justify-content: space-between;
       align-items: center;
       margin: 0 0 12px;
-      font-size: 1rem;
+      font-size: 0.9rem;
       color: var(--muted);
       text-transform: uppercase;
       letter-spacing: 0.05em;
@@ -161,15 +181,77 @@ HTML_UI = """<!DOCTYPE html>
       text-transform: none;
       letter-spacing: 0;
     }
-    .status-ok { background: rgba(34, 197, 94, 0.15); color: var(--accent-2); }
-    .status-out_of_scope { background: rgba(245, 158, 11, 0.15); color: var(--warn); }
-    .status-clarification_needed { background: rgba(56, 189, 248, 0.15); color: var(--accent); }
-    .status-error { background: rgba(239, 68, 68, 0.15); color: var(--err); }
+    .status-ok { background: rgba(34, 197, 94, 0.16); color: var(--accent-2); }
+    .status-out_of_scope { background: rgba(245, 158, 11, 0.16); color: var(--warn); }
+    .status-clarification_needed { background: rgba(56, 189, 248, 0.16); color: var(--accent); }
+    .status-error { background: rgba(239, 68, 68, 0.16); color: var(--err); }
+    .tools-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .tool-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .tool-pill.rag { border-color: rgba(167, 139, 250, 0.5); color: var(--rag); }
+    .tool-pill.weather { border-color: rgba(56, 189, 248, 0.5); color: var(--weather); }
+    .tool-pill.none { color: var(--muted); }
+    .tool-pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent-2);
+    }
+    .tool-pill.failed .dot { background: var(--err); }
     .answer-box {
-      white-space: pre-wrap;
-      line-height: 1.6;
-      font-size: 0.98rem;
+      line-height: 1.65;
+      font-size: 0.96rem;
       color: var(--text);
+    }
+    .answer-box h1, .answer-box h2, .answer-box h3, .answer-box h4 {
+      margin: 14px 0 8px;
+      color: #f8fafc;
+      line-height: 1.3;
+    }
+    .answer-box h2 { font-size: 1.15rem; }
+    .answer-box h3 { font-size: 1.04rem; color: var(--accent); }
+    .answer-box p { margin: 8px 0; }
+    .answer-box ul, .answer-box ol {
+      margin: 6px 0 10px;
+      padding-left: 20px;
+    }
+    .answer-box li { margin-bottom: 5px; }
+    .answer-box code {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.85em;
+    }
+    .loading-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      color: var(--accent);
+      font-size: 0.9rem;
+    }
+    .loading-banner .spinner {
+      border-color: rgba(56, 189, 248, 0.25);
+      border-top-color: var(--accent);
     }
     .trace-list {
       display: flex;
@@ -184,22 +266,42 @@ HTML_UI = """<!DOCTYPE html>
       padding: 10px 12px;
       font-size: 0.85rem;
     }
-    .trace-item.tool_error, .trace-item.error_fallback {
-      border-left-color: var(--err);
-    }
-    .trace-item.tool_call {
-      border-left-color: var(--accent-2);
-    }
+    .trace-item.tool_error, .trace-item.error_fallback { border-left-color: var(--err); }
+    .trace-item.tool_call.cat-rag { border-left-color: var(--rag); }
+    .trace-item.tool_call.cat-weather { border-left-color: var(--weather); }
+    .trace-item.final_answer { border-left-color: var(--accent-2); }
     .trace-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
       font-weight: 600;
-      margin-bottom: 4px;
+      margin-bottom: 6px;
+    }
+    .cat-tag {
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+    .cat-tag.rag { background: rgba(167, 139, 250, 0.15); color: var(--rag); }
+    .cat-tag.weather { background: rgba(56, 189, 248, 0.15); color: var(--weather); }
+    .trace-why {
+      color: #cbd5e1;
+      font-size: 0.82rem;
+      margin-bottom: 6px;
     }
     .trace-meta {
       color: var(--muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       white-space: pre-wrap;
       word-break: break-word;
+      background: rgba(15, 23, 42, 0.7);
+      border-radius: 6px;
+      padding: 8px;
+      border: 1px solid rgba(51, 65, 85, 0.6);
     }
   </style>
 </head>
@@ -208,7 +310,7 @@ HTML_UI = """<!DOCTYPE html>
     <header>
       <div class="brand">
         <h1>TripMate AI</h1>
-        <p>Dynamic travel planning agent — FAISS destination RAG + live Open-Meteo weather</p>
+        <p>LangGraph travel assistant — FAISS destination RAG + live Open-Meteo weather</p>
       </div>
       <div class="badges">
         <span class="badge">Cities: Tokyo · Paris · Cairo · Reykjavik</span>
@@ -221,7 +323,7 @@ HTML_UI = """<!DOCTYPE html>
         <button class="primary" id="submitBtn" type="submit">Ask TripMate</button>
       </form>
       <div class="presets">
-        <button class="chip" type="button" data-q="What are the local customs I should know before visiting Paris?">RAG: Paris customs</button>
+        <button class="chip" type="button" data-q="What are the visa and entry requirements for Tokyo?">Visa (RAG): Tokyo visa</button>
         <button class="chip" type="button" data-q="What is the weather like in Reykjavik in January?">Weather: Reykjavik Jan</button>
         <button class="chip" type="button" data-q="What should I pack for Tokyo in November?">Multi-tool: Pack Tokyo Nov</button>
         <button class="chip" type="button" data-q="Can you book my flight to Tokyo for November 10?">Out-of-scope: Book flight</button>
@@ -229,11 +331,12 @@ HTML_UI = """<!DOCTYPE html>
     </div>
 
     <div class="grid">
-      <div class="card">
+      <div class="card" id="responseCard">
         <div class="section-title">
           <span>Response</span>
           <span id="statusPill"></span>
         </div>
+        <div id="toolsBar" class="tools-bar"></div>
         <div id="answerBox" class="answer-box">Submit a travel question above to see TripMate's synthesized answer and reasoning trace.</div>
       </div>
 
@@ -253,10 +356,146 @@ HTML_UI = """<!DOCTYPE html>
     const form = document.getElementById("chatForm");
     const input = document.getElementById("queryInput");
     const submitBtn = document.getElementById("submitBtn");
+    const responseCard = document.getElementById("responseCard");
+    const toolsBar = document.getElementById("toolsBar");
     const answerBox = document.getElementById("answerBox");
     const traceList = document.getElementById("traceList");
     const statusPill = document.getElementById("statusPill");
     const durationMeta = document.getElementById("durationMeta");
+
+    function appendInlineFormatted(parent, text) {
+      const tokenRe = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
+      let lastIndex = 0;
+      let match;
+      while ((match = tokenRe.exec(text)) !== null) {
+        if (match.index > lastIndex) {
+          parent.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+        }
+        const tok = match[0];
+        if (tok.startsWith("**") && tok.endsWith("**")) {
+          const strong = document.createElement("strong");
+          strong.textContent = tok.slice(2, -2);
+          parent.appendChild(strong);
+        } else if (tok.startsWith("*") && tok.endsWith("*")) {
+          const em = document.createElement("em");
+          em.textContent = tok.slice(1, -1);
+          parent.appendChild(em);
+        } else if (tok.startsWith("`") && tok.endsWith("`")) {
+          const code = document.createElement("code");
+          code.textContent = tok.slice(1, -1);
+          parent.appendChild(code);
+        }
+        lastIndex = tokenRe.lastIndex;
+      }
+      if (lastIndex < text.length) {
+        parent.appendChild(document.createTextNode(text.slice(lastIndex)));
+      }
+    }
+
+    function renderMarkdown(container, markdown) {
+      container.innerHTML = "";
+      const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n");
+      let listEl = null;
+      let listTag = null;
+
+      function closeList() {
+        if (listEl) {
+          container.appendChild(listEl);
+          listEl = null;
+          listTag = null;
+        }
+      }
+
+      for (const rawLine of lines) {
+        const line = rawLine.trimEnd();
+        const trimmed = line.trim();
+
+        if (!trimmed) {
+          closeList();
+          continue;
+        }
+
+        const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+        if (headingMatch) {
+          closeList();
+          const level = Math.min(headingMatch[1].length + 1, 4);
+          const h = document.createElement("h" + level);
+          appendInlineFormatted(h, headingMatch[2]);
+          container.appendChild(h);
+          continue;
+        }
+
+        const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+        if (ulMatch) {
+          if (listTag !== "ul") {
+            closeList();
+            listEl = document.createElement("ul");
+            listTag = "ul";
+          }
+          const li = document.createElement("li");
+          appendInlineFormatted(li, ulMatch[1]);
+          listEl.appendChild(li);
+          continue;
+        }
+
+        const olMatch = trimmed.match(/^\d+\.\s+(.+)$/);
+        if (olMatch) {
+          if (listTag !== "ol") {
+            closeList();
+            listEl = document.createElement("ol");
+            listTag = "ol";
+          }
+          const li = document.createElement("li");
+          appendInlineFormatted(li, olMatch[1]);
+          listEl.appendChild(li);
+          continue;
+        }
+
+        closeList();
+        const p = document.createElement("p");
+        appendInlineFormatted(p, trimmed);
+        container.appendChild(p);
+      }
+      closeList();
+    }
+
+    function renderToolPills(toolsCalled) {
+      toolsBar.innerHTML = "";
+      if (!toolsCalled || toolsCalled.length === 0) {
+        const pill = document.createElement("span");
+        pill.className = "tool-pill none";
+        pill.textContent = "Tools: None (direct response)";
+        toolsBar.appendChild(pill);
+        return;
+      }
+      for (const t of toolsCalled) {
+        const isRag = t.tool_name === "search_destination_guide";
+        const pill = document.createElement("span");
+        pill.className = "tool-pill " + (isRag ? "rag" : "weather") + (t.success ? "" : " failed");
+        const dot = document.createElement("span");
+        dot.className = "dot";
+        pill.appendChild(dot);
+
+        const label = isRag ? "RAG" : "Weather";
+        const stateText = t.success ? "OK" : "Error";
+        const ms = typeof t.duration_ms === "number" ? `${t.duration_ms.toFixed(1)} ms` : "";
+        pill.appendChild(document.createTextNode(`${t.tool_name} (${label}) · ${stateText} · ${ms}`));
+        toolsBar.appendChild(pill);
+      }
+    }
+
+    function setLoadingState(loading) {
+      submitBtn.disabled = loading;
+      submitBtn.innerHTML = "";
+      if (loading) {
+        const sp = document.createElement("span");
+        sp.className = "spinner";
+        submitBtn.appendChild(sp);
+        submitBtn.appendChild(document.createTextNode("Reasoning..."));
+      } else {
+        submitBtn.textContent = "Ask TripMate";
+      }
+    }
 
     document.querySelectorAll(".chip").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -270,13 +509,15 @@ HTML_UI = """<!DOCTYPE html>
       const query = input.value.trim();
       if (!query) return;
 
-      submitBtn.disabled = true;
-      submitBtn.textContent = "Thinking...";
-      answerBox.textContent = "Reasoning and invoking tools...";
-      traceList.innerHTML = "";
+      setLoadingState(true);
+      responseCard.className = "card";
+      toolsBar.innerHTML = "";
       statusPill.className = "";
       statusPill.textContent = "";
       durationMeta.textContent = "";
+
+      answerBox.innerHTML = '<div class="loading-banner"><span class="spinner"></span><span>Running LangGraph agent, RAG retrieval, and weather checks...</span></div>';
+      traceList.innerHTML = '<div class="loading-banner"><span class="spinner"></span><span>Recording reasoning & tool trace...</span></div>';
 
       try {
         const res = await fetch("/api/chat", {
@@ -286,42 +527,74 @@ HTML_UI = """<!DOCTYPE html>
         });
         const data = await res.json();
 
-        answerBox.textContent = data.answer || data.detail || "No response.";
-        if (data.status) {
-          statusPill.className = "status-pill status-" + data.status;
-          statusPill.textContent = data.status;
-        }
+        const st = data.status || "ok";
+        responseCard.className = "card state-" + st;
+        statusPill.className = "status-pill status-" + st;
+        statusPill.textContent = st;
+
         if (typeof data.total_duration_ms === "number") {
           durationMeta.textContent = data.total_duration_ms.toFixed(0) + " ms";
         }
 
+        renderToolPills(data.tools_called || []);
+        renderMarkdown(answerBox, data.answer || data.detail || "No response.");
+
+        traceList.innerHTML = "";
         const trace = data.trace || [];
         if (trace.length === 0) {
           traceList.innerHTML = '<div class="trace-meta">No trace recorded.</div>';
         } else {
           trace.forEach(step => {
+            const details = step.details || {};
+            const cat = details.tool_category || "";
             const div = document.createElement("div");
-            div.className = "trace-item " + (step.event_type || "");
+            div.className = "trace-item " + (step.event_type || "") + (cat ? " cat-" + cat : "");
 
             const head = document.createElement("div");
             head.className = "trace-head";
-            head.textContent = `[Step ${step.step}] ${step.event_type} — ${step.summary}`;
+
+            const titleSpan = document.createElement("span");
+            titleSpan.textContent = `[Step ${step.step}] ${step.event_type} — ${step.summary}`;
+            head.appendChild(titleSpan);
+
+            if (cat) {
+              const tag = document.createElement("span");
+              tag.className = "cat-tag " + cat;
+              tag.textContent = cat === "rag" ? "RAG Guide" : "Open-Meteo Weather";
+              head.appendChild(tag);
+            }
             div.appendChild(head);
 
-            if (step.details && Object.keys(step.details).length > 0) {
+            if (details.why) {
+              const whyDiv = document.createElement("div");
+              whyDiv.className = "trace-why";
+              const strong = document.createElement("strong");
+              strong.textContent = "Why: ";
+              whyDiv.appendChild(strong);
+              whyDiv.appendChild(document.createTextNode(details.why));
+              div.appendChild(whyDiv);
+            }
+
+            const cleanedDetails = Object.fromEntries(
+              Object.entries(details).filter(([k, v]) => v !== null && v !== undefined && k !== "why")
+            );
+            if (Object.keys(cleanedDetails).length > 0) {
               const meta = document.createElement("div");
               meta.className = "trace-meta";
-              meta.textContent = JSON.stringify(step.details, null, 2);
+              meta.textContent = JSON.stringify(cleanedDetails, null, 2);
               div.appendChild(meta);
             }
             traceList.appendChild(div);
           });
         }
       } catch (err) {
+        responseCard.className = "card state-error";
+        statusPill.className = "status-pill status-error";
+        statusPill.textContent = "error";
         answerBox.textContent = "Request failed: " + err.message;
+        traceList.innerHTML = "";
       } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = "Ask TripMate";
+        setLoadingState(false);
       }
     });
   </script>

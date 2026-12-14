@@ -26,7 +26,7 @@ class Settings(BaseModel):
     max_agent_steps: int = Field(default=6, ge=1, le=20)
     weather_timeout_sec: float = Field(default=8.0, gt=0.5, le=60.0)
     rag_top_k: int = Field(default=3, ge=1, le=10)
-    rag_min_score: float = Field(default=0.05, ge=0.0, le=1.0)
+    rag_min_score: float = Field(default=0.10, ge=0.0, le=1.0)
     log_level: str = Field(default="INFO")
     trace_log_file: Path | None = Field(default=PROJECT_ROOT / "logs" / "tripmate_traces.jsonl")
 
@@ -64,7 +64,7 @@ class Settings(BaseModel):
             max_agent_steps=int(os.getenv("TRIPMATE_MAX_AGENT_STEPS", "6")),
             weather_timeout_sec=float(os.getenv("TRIPMATE_WEATHER_TIMEOUT_SEC", "8.0")),
             rag_top_k=int(os.getenv("TRIPMATE_RAG_TOP_K", "3")),
-            rag_min_score=float(os.getenv("TRIPMATE_RAG_MIN_SCORE", "0.05")),
+            rag_min_score=float(os.getenv("TRIPMATE_RAG_MIN_SCORE", "0.10")),
             log_level=os.getenv("TRIPMATE_LOG_LEVEL", "INFO").upper(),
             trace_log_file=trace_log_file,
         )

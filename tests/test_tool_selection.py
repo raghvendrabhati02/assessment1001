@@ -219,7 +219,7 @@ def test_max_steps_safeguard_returns_error_fallback() -> None:
         tool_calls=[
             LLMToolCall(
                 name="search_destination_guide",
-                arguments={"query": "Tokyo"},
+                arguments={"query": "Tokyo", "reason": "Look up Tokyo travel info."},
             )
         ]
     )
@@ -230,3 +230,80 @@ def test_max_steps_safeguard_returns_error_fallback() -> None:
     assert res.status == "error"
     assert "maximum reasoning step limit" in res.answer.lower()
     assert res.trace[-1].event_type == "error_fallback"
+
+
+def test_llm_provider_failure_returns_meaningful_error() -> None:
+    class FailingLLM:
+        def generate(self, messages, system_prompt, tool_declarations):
+            raise ConnectionError("Gemini endpoint unreachable")
+
+    agent = _build_test_agent(FailingLLM())
+    res = agent.run("What are the visa rules for Tokyo?")
+
+    assert res.status == "error"
+    assert "language model" in res.answer.lower()
+    assert res.trace[-1].event_type == "error_fallback"
+
+
+def test_rag_retrieval_failure_is_isolated_in_trace() -> None:
+    kb = DestinationKnowledgeBase(data_path=DEFAULT_DATA_PATH)
+    dest_tool = DestinationGuideTool(knowledge_base=kb)
+
+    def broken_search(query: str):
+        raise RuntimeError("Corrupted FAISS index")
+
+    dest_tool.search_with_scores = broken_search  # type: ignore[method-assign]
+    registry = ToolRegistry(destination_tool=dest_tool, weather_tool=WeatherTool())
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                tool_calls=[
+                    LLMToolCall(
+                        name="search_destination_guide",
+                        arguments={
+                            "query": "Tokyo visa",
+                            "reason": "Check Tokyo visa requirements.",
+                        },
+                    )
+                ]
+            ),
+            LLMResponse(text="I could not access the destination guide right now."),
+        ]
+    )
+    agent = TripMateAgent(
+        llm_client=llm,
+        tool_registry=registry,
+        supported_destinations=kb.supported_destinations(),
+    )
+    res = agent.run("What visa do I need for Tokyo?")
+
+    assert len(res.tools_called) == 1
+    assert res.tools_called[0].success is False
+    assert "Corrupted FAISS index" in (res.tools_called[0].error or "")
+    assert any(step.event_type == "tool_error" for step in res.trace)
+
+
+def test_trace_contains_non_null_why_and_no_none_details() -> None:
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                tool_calls=[
+                    LLMToolCall(
+                        name="search_destination_guide",
+                        arguments={
+                            "query": "Tokyo visa requirements",
+                            "reason": "Retrieve visa rules for Japan from the guide.",
+                        },
+                    )
+                ]
+            ),
+            LLMResponse(text="Many nationalities enter Japan visa-free for up to 90 days."),
+        ]
+    )
+    agent = _build_test_agent(llm)
+    res = agent.run("Do I need a visa for Tokyo?")
+
+    assert res.tools_called[0].reason == "Retrieve visa rules for Japan from the guide."
+    for step in res.trace:
+        for val in step.details.values():
+            assert val is not None

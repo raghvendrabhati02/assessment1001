@@ -40,7 +40,8 @@ def test_registry_emits_valid_gemini_function_declarations() -> None:
     assert names == {"search_destination_guide", "get_weather_forecast"}
     for decl in decls:
         assert decl["parameters"]["type"] == "object"
-        assert decl["parameters"]["required"]
+        assert "reason" in decl["parameters"]["properties"]
+        assert "reason" in decl["parameters"]["required"]
 
 
 def test_cli_missing_api_key_exits_cleanly(monkeypatch, capsys, tmp_path: Path) -> None:

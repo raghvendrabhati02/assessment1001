@@ -25,6 +25,7 @@ class WeatherForecast(BaseModel):
     city: str
     date_or_month: str
     status: Literal["ok", "error"] = "ok"
+    data_type: Literal["forecast", "historical_climatology", "error"] = "forecast"
     source: str = "open-meteo"
     conditions: str | None = None
     temp_range_c: list[float] | None = None
@@ -39,7 +40,7 @@ class ToolCallRecord(BaseModel):
     step: int
     tool_name: str
     arguments: dict[str, Any] = Field(default_factory=dict)
-    reason: str | None = None
+    reason: str = ""
     result: Any = None
     success: bool = True
     error: str | None = None
@@ -86,5 +87,6 @@ class AgentResponse(BaseModel):
             lines.append(f"  [Step {item.step}] ({item.event_type}) {item.summary}")
             if item.details:
                 for k, v in item.details.items():
-                    lines.append(f"      {k}: {v}")
+                    if v is not None:
+                        lines.append(f"      {k}: {v}")
         return "\n".join(lines)
