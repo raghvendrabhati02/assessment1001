@@ -1,0 +1,232 @@
+"""Tests validating tool selection, error isolation, and scope handling in TripMateAgent."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+import httpx
+
+from tripmate.agent.llm_client import LLMMessage, LLMResponse, LLMToolCall
+from tripmate.agent.orchestrator import TripMateAgent
+from tripmate.config import DEFAULT_DATA_PATH
+from tripmate.rag.knowledge_base import DestinationKnowledgeBase
+from tripmate.tools.destination_guide import DestinationGuideTool
+from tripmate.tools.registry import ToolRegistry
+from tripmate.tools.weather import WeatherTool
+
+
+class ScriptedLLMClient:
+    """Deterministic LLM stub returning scripted tool decisions and final answers."""
+
+    def __init__(self, responses: list[LLMResponse]) -> None:
+        self._responses = list(responses)
+        self.calls: list[list[LLMMessage]] = []
+
+    def generate(
+        self,
+        messages: list[LLMMessage],
+        system_prompt: str,
+        tool_declarations: list[dict[str, Any]],
+    ) -> LLMResponse:
+        self.calls.append(list(messages))
+        if not self._responses:
+            raise RuntimeError("ScriptedLLMClient ran out of scripted responses.")
+        return self._responses.pop(0)
+
+
+def _build_test_agent(llm_client: Any) -> TripMateAgent:
+    kb = DestinationKnowledgeBase(data_path=DEFAULT_DATA_PATH)
+    dest_tool = DestinationGuideTool(knowledge_base=kb, top_k=2, min_score=0.05)
+
+    def weather_handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "geocoding-api.open-meteo.com" in url:
+            return httpx.Response(
+                200,
+                json={"results": [{"name": "Tokyo", "country": "Japan", "latitude": 35.69, "longitude": 139.69}]},
+            )
+        return httpx.Response(
+            200,
+            json={
+                "daily": {
+                    "temperature_2m_min": [8.5, 9.5],
+                    "temperature_2m_max": [16.5, 17.5],
+                    "precipitation_sum": [1.0, 2.0],
+                    "weather_code": [1, 2],
+                }
+            },
+        )
+
+    weather_tool = WeatherTool(
+        http_client=httpx.Client(transport=httpx.MockTransport(weather_handler)),
+        today_fn=lambda: date(2026, 12, 14),
+    )
+    registry = ToolRegistry(destination_tool=dest_tool, weather_tool=weather_tool)
+    return TripMateAgent(
+        llm_client=llm_client,
+        tool_registry=registry,
+        supported_destinations=kb.supported_destinations(),
+        max_steps=4,
+    )
+
+
+def test_single_tool_rag_selection() -> None:
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                text="I need destination customs information for Paris.",
+                tool_calls=[
+                    LLMToolCall(
+                        name="search_destination_guide",
+                        arguments={"query": "Paris local customs"},
+                        reason="User asked about etiquette in Paris.",
+                    )
+                ],
+            ),
+            LLMResponse(text="Always greet staff with 'Bonjour' in Paris; tipping is optional."),
+        ]
+    )
+    agent = _build_test_agent(llm)
+    res = agent.run("What are the local customs in Paris?")
+
+    assert res.status == "ok"
+    assert [t.tool_name for t in res.tools_called] == ["search_destination_guide"]
+    assert res.tools_called[0].success is True
+    assert any(step.event_type == "llm_decision" for step in res.trace)
+    assert any(step.event_type == "tool_call" for step in res.trace)
+
+
+def test_single_tool_weather_selection() -> None:
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                tool_calls=[
+                    LLMToolCall(
+                        name="get_weather_forecast",
+                        arguments={"city": "Tokyo", "date_or_month": "November"},
+                    )
+                ]
+            ),
+            LLMResponse(text="Tokyo in November is typically chilly to mild (9–17°C)."),
+        ]
+    )
+    agent = _build_test_agent(llm)
+    res = agent.run("What is the weather in Tokyo in November?")
+
+    assert res.status == "ok"
+    assert [t.tool_name for t in res.tools_called] == ["get_weather_forecast"]
+    assert res.tools_called[0].result["temp_range_c"] == [9.0, 17.0]
+
+
+def test_multi_tool_selection_for_packing_query() -> None:
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                text="Packing advice requires both the destination guide and seasonal weather.",
+                tool_calls=[
+                    LLMToolCall(
+                        name="search_destination_guide",
+                        arguments={"query": "Tokyo packing tips and customs"},
+                    ),
+                    LLMToolCall(
+                        name="get_weather_forecast",
+                        arguments={"city": "Tokyo", "date_or_month": "November"},
+                    ),
+                ],
+            ),
+            LLMResponse(
+                text="Pack layered clothing for 9–17°C weather plus slip-on shoes and a coin pouch."
+            ),
+        ]
+    )
+    agent = _build_test_agent(llm)
+    res = agent.run("What should I pack for Tokyo in November?")
+
+    assert res.status == "ok"
+    assert [t.tool_name for t in res.tools_called] == [
+        "search_destination_guide",
+        "get_weather_forecast",
+    ]
+
+
+def test_out_of_scope_query_invokes_no_tools() -> None:
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                text="I cannot book flights or make reservations—that is outside my scope. "
+                "I can help with destination guides and weather forecasts."
+            )
+        ]
+    )
+    agent = _build_test_agent(llm)
+    res = agent.run("Can you book my flight to Tokyo?")
+
+    assert res.status == "out_of_scope"
+    assert res.tools_called == []
+    assert "cannot book" in res.answer.lower()
+
+
+def test_ambiguous_query_asks_clarification_without_tools() -> None:
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                text="Which destination city and travel month are you packing for?"
+            )
+        ]
+    )
+    agent = _build_test_agent(llm)
+    res = agent.run("What should I pack?")
+
+    assert res.status == "clarification_needed"
+    assert res.tools_called == []
+
+
+def test_empty_and_oversized_inputs_are_rejected_cleanly() -> None:
+    llm = ScriptedLLMClient([])
+    agent = _build_test_agent(llm)
+
+    empty_res = agent.run("   ")
+    assert empty_res.status == "error"
+    assert empty_res.tools_called == []
+
+    long_res = agent.run("x" * 2005)
+    assert long_res.status == "error"
+    assert "maximum" in long_res.answer.lower()
+
+
+def test_tool_argument_validation_error_is_isolated() -> None:
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                tool_calls=[
+                    LLMToolCall(name="get_weather_forecast", arguments={"city": ""})
+                ]
+            ),
+            LLMResponse(text="Please let me know which city and month you want to check."),
+        ]
+    )
+    agent = _build_test_agent(llm)
+    res = agent.run("Check weather")
+
+    assert len(res.tools_called) == 1
+    assert res.tools_called[0].success is False
+    assert any(step.event_type == "tool_error" for step in res.trace)
+
+
+def test_max_steps_safeguard_returns_error_fallback() -> None:
+    loop_response = LLMResponse(
+        tool_calls=[
+            LLMToolCall(
+                name="search_destination_guide",
+                arguments={"query": "Tokyo"},
+            )
+        ]
+    )
+    llm = ScriptedLLMClient([loop_response, loop_response, loop_response, loop_response])
+    agent = _build_test_agent(llm)
+    res = agent.run("Tell me about Tokyo")
+
+    assert res.status == "error"
+    assert "maximum reasoning step limit" in res.answer.lower()
+    assert res.trace[-1].event_type == "error_fallback"

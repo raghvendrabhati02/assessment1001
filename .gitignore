@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+
+# Environments & secrets
+.env
+.venv/
+venv/
+env/
+
+# Logs & local artifacts
+logs/
+*.log
+
+# IDE
+.vscode/
+.idea/

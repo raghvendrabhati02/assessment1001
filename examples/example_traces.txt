@@ -1,0 +1,100 @@
+=== Example 1: What are the local customs I should know before visiting Paris? ===
+Status: ok
+Tools Called: ['search_destination_guide']
+
+Answer:
+Here are key local customs in Paris based on the destination guide:
+- [Destination: Paris, France | Topic: Local Customs] Always greet shopkeepers, cafe staff, and hosts with 'Bonjour' (or 'Bonsoir' in the evening) before asking a question—skipping the greeting is considered impolite. Restaurant bills include a statutory service charge ('service compris'), so tipping is optional and usually limited to rounding up or leaving 5–10% for standout service. Keep conversations at a moderate volume in restaurants and on the Metro.
+
+Query: What are the local customs I should know before visiting Paris?
+Status: ok (12.4 ms)
+Reasoning & Tool Trace:
+  [Step 0] (query_received) Received user query.
+      query: What are the local customs I should know before visiting Paris?
+  [Step 1] (llm_decision) Selected 1 tool(s) to invoke.
+      planned_calls: [{'tool': 'search_destination_guide', 'arguments': {'query': 'Paris local customs greeting tipping'}, 'reason': 'Retrieve cultural etiquette guidelines for Paris.'}]
+      model_note: Checking destination knowledge base for Paris local customs.
+  [Step 1] (tool_call) Executed search_destination_guide in 1.9 ms
+      tool: search_destination_guide
+      arguments: {'query': 'Paris local customs greeting tipping'}
+      success: True
+      result_preview: {'count': 3, 'chunks': ['[Destination: Paris, France | Topic: Local Customs] Always greet shopkeepers, cafe staff, and hosts ...', '[Destination: Paris, France | Topic: Safety Notes] Paris is generally safe for visitors, but pickpoc...', '[Destination: Tokyo, Japan | Topic: Local Customs] Tipping is not practiced in Japan and can cause c...']}
+  [Step 2] (llm_decision) Synthesized final answer after 1 tool call(s).
+      tools_invoked_total: 1
+  [Step 2] (final_answer) Produced final response.
+      answer_preview: Here are key local customs in Paris based on the destination guide:
+- [Destination: Paris, France | Topic: Local Customs] Always greet shopkeepers, cafe staff, and hosts with 'Bonj
+
+=== Example 2: What is the weather like in Reykjavik in January? ===
+Status: ok
+Tools Called: ['get_weather_forecast']
+
+Answer:
+In January, Reykjavik, Iceland is typically cold, typically overcast with temperatures around -2.1°C to 1.9°C and roughly 45.8 mm of precipitation (Seasonal baseline computed from Open-Meteo historical daily data for January (2026).).
+
+Query: What is the weather like in Reykjavik in January?
+Status: ok (8815.1 ms)
+Reasoning & Tool Trace:
+  [Step 0] (query_received) Received user query.
+      query: What is the weather like in Reykjavik in January?
+  [Step 1] (llm_decision) Selected 1 tool(s) to invoke.
+      planned_calls: [{'tool': 'get_weather_forecast', 'arguments': {'city': 'Reykjavik', 'date_or_month': 'January'}, 'reason': 'Fetch historical winter weather conditions for Reykjavik.'}]
+      model_note: Looking up seasonal weather in Reykjavik.
+  [Step 1] (tool_call) Executed get_weather_forecast in 8811.4 ms
+      tool: get_weather_forecast
+      arguments: {'city': 'Reykjavik', 'date_or_month': 'January'}
+      success: True
+      result_preview: {'city': 'Reykjavik, Iceland', 'date_or_month': 'January', 'status': 'ok', 'source': 'open-meteo-archive', 'conditions': 'cold, typically overcast', 'temp_range_c': [-2.1, 1.9], 'precipitation_mm': 45.8, 'notes': 'Seasonal baseline computed from Open-Meteo historical daily data for January (2026).', 'error': None}
+  [Step 2] (llm_decision) Synthesized final answer after 1 tool call(s).
+      tools_invoked_total: 1
+  [Step 2] (final_answer) Produced final response.
+      answer_preview: In January, Reykjavik, Iceland is typically cold, typically overcast with temperatures around -2.1°C to 1.9°C and roughly 45.8 mm of precipitation (Seasonal baseline computed from 
+
+=== Example 3: What should I pack for Tokyo in November? ===
+Status: ok
+Tools Called: ['search_destination_guide', 'get_weather_forecast']
+
+Answer:
+For Tokyo in November, expect chilly, typically overcast weather with temperatures typically ranging from 7.7°C to 15.9°C (around 127.0 mm monthly precipitation). Pack breathable layers, a warm mid-layer, and a compact umbrella. From the Tokyo destination guide, also bring easy slip-on walking shoes for temples and fitting rooms, a coin pouch with Japanese yen cash alongside an IC card (Suica/PASMO), and a Type A two-flat-prong adapter if needed.
+
+Retrieved guide excerpts: 3 section(s).
+
+Query: What should I pack for Tokyo in November?
+Status: ok (3575.0 ms)
+Reasoning & Tool Trace:
+  [Step 0] (query_received) Received user query.
+      query: What should I pack for Tokyo in November?
+  [Step 1] (llm_decision) Selected 2 tool(s) to invoke.
+      planned_calls: [{'tool': 'search_destination_guide', 'arguments': {'query': 'Tokyo packing tips local customs'}, 'reason': 'Look up Tokyo-specific packing advice and cultural norms.'}, {'tool': 'get_weather_forecast', 'arguments': {'city': 'Tokyo', 'date_or_month': 'November'}, 'reason': 'Check typical November temperatures and rainfall in Tokyo.'}]
+      model_note: Packing for Tokyo in November requires both destination tips and seasonal weather.
+  [Step 1] (tool_call) Executed search_destination_guide in 0.9 ms
+      tool: search_destination_guide
+      arguments: {'query': 'Tokyo packing tips local customs'}
+      success: True
+      result_preview: {'count': 3, 'chunks': ['[Destination: Tokyo, Japan | Topic: Local Customs] Tipping is not practiced in Japan and can cause c...', '[Destination: Tokyo, Japan | Topic: Packing Tips] Pack easy slip-on walking shoes since you will fre...', '[Destination: Tokyo, Japan | Topic: Safety Notes] Tokyo has one of the lowest violent-crime rates of...']}
+  [Step 1] (tool_call) Executed get_weather_forecast in 3565.5 ms
+      tool: get_weather_forecast
+      arguments: {'city': 'Tokyo', 'date_or_month': 'November'}
+      success: True
+      result_preview: {'city': 'Tokyo, Japan', 'date_or_month': 'November', 'status': 'ok', 'source': 'open-meteo-archive', 'conditions': 'chilly, typically overcast', 'temp_range_c': [7.7, 15.9], 'precipitation_mm': 127.0, 'notes': 'Seasonal baseline computed from Open-Meteo historical daily data for November (2026).', 'error': None}
+  [Step 2] (llm_decision) Synthesized final answer after 2 tool call(s).
+      tools_invoked_total: 2
+  [Step 2] (final_answer) Produced final response.
+      answer_preview: For Tokyo in November, expect chilly, typically overcast weather with temperatures typically ranging from 7.7°C to 15.9°C (around 127.0 mm monthly precipitation). Pack breathable l
+
+=== Example 4: Can you book my flight to Tokyo for November 10? ===
+Status: out_of_scope
+Tools Called: []
+
+Answer:
+I cannot book flights, reserve hotels, or make purchases—that is outside my scope. I can help you with destination visa notes, local customs, safety guidance, packing advice, and weather forecasts for your trip.
+
+Query: Can you book my flight to Tokyo for November 10?
+Status: out_of_scope (2.4 ms)
+Reasoning & Tool Trace:
+  [Step 0] (query_received) Received user query.
+      query: Can you book my flight to Tokyo for November 10?
+  [Step 1] (llm_decision) Answered directly without invoking tools.
+      tools_invoked_total: 0
+  [Step 1] (final_answer) Produced final response.
+      answer_preview: I cannot book flights, reserve hotels, or make purchases—that is outside my scope. I can help you with destination visa notes, local customs, safety guidance, packing advice, and w
