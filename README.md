@@ -1,5 +1,7 @@
 # TripMate AI — Agentic Travel Assistant
 
+**Loom Walkthrough Video:** https://www.loom.com/share/ed8274a52c6b4243851c4970442c5319
+
 ## 1. Project Overview
 
 TripMate AI is a modular Python AI agent built to help travelers plan trips by answering natural-language questions about **visa and entry requirements**, **best time to visit**, **local customs**, **packing advice**, **safety notes**, and **weather forecasts**.

@@ -17,325 +17,515 @@ HTML_UI = r"""<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TripMate AI — Agentic Travel Assistant</title>
+  <title>TripMate AI</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --panel: #1e293b;
-      --panel-2: #0b1220;
-      --border: #334155;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-2: #22c55e;
-      --rag: #a78bfa;
-      --weather: #38bdf8;
-      --warn: #f59e0b;
-      --err: #ef4444;
+      --bg: #ffffff;
+      --surface: #fafafa;
+      --surface-2: #f4f4f5;
+      --border: #e4e4e7;
+      --border-strong: #d4d4d8;
+      --text: #18181b;
+      --text-2: #3f3f46;
+      --muted: #71717a;
+      --accent: #18181b;
+      --link: #0969da;
+      --ok: #15803d;
+      --ok-bg: #f0fdf4;
+      --ok-border: #bbf7d0;
+      --warn: #a16207;
+      --warn-bg: #fefce8;
+      --warn-border: #fde047;
+      --err: #b91c1c;
+      --err-bg: #fef2f2;
+      --err-border: #fecaca;
     }
     * { box-sizing: border-box; }
-    body {
+    html, body {
+      height: 100%;
       margin: 0;
-      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: linear-gradient(160deg, #0b1120 0%, #0f172a 60%, #111827 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
       color: var(--text);
-      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
     }
-    .container {
-      max-width: 1140px;
-      margin: 0 auto;
-      padding: 28px 20px 48px;
-    }
-    header {
+    .app-shell {
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-bottom: 22px;
+      flex-direction: column;
+      height: 100vh;
     }
-    .brand h1 {
-      margin: 0;
-      font-size: 1.75rem;
+    .topbar {
+      height: 54px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 0 20px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 650;
+      font-size: 0.98rem;
+      letter-spacing: -0.015em;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .brand-sub {
+      color: var(--muted);
+      font-size: 0.8rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .dest-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      padding-right: 6px;
+    }
+    .ghost-btn {
+      background: var(--bg);
+      color: var(--text-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 0.79rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .ghost-btn:hover {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 440px;
+    }
+    .workspace.inspector-hidden {
+      grid-template-columns: 1fr;
+    }
+    .workspace.inspector-hidden .inspector-pane {
+      display: none;
+    }
+    @media (max-width: 960px) {
+      .brand-sub, .dest-label { display: none; }
+      .workspace {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr 42vh;
+      }
+      .inspector-pane {
+        border-left: none !important;
+        border-top: 1px solid var(--border);
+      }
+    }
+
+    /* Left Chat Pane */
+    .chat-pane {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: var(--bg);
+    }
+    .messages-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 20px 12px;
+    }
+    .chat-inner {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    .empty-state {
+      padding: 44px 8px 20px;
+    }
+    .empty-state h2 {
+      margin: 0 0 6px;
+      font-size: 1.35rem;
+      font-weight: 650;
       letter-spacing: -0.02em;
     }
-    .brand p {
-      margin: 4px 0 0;
+    .empty-state p {
+      margin: 0 0 20px;
       color: var(--muted);
-      font-size: 0.95rem;
+      font-size: 0.92rem;
+      line-height: 1.5;
     }
-    .badges {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .badge {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 5px 12px;
-      font-size: 0.8rem;
-      color: var(--accent);
-    }
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px;
-      margin-bottom: 18px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-      transition: border-color 0.2s ease;
-    }
-    .card.state-ok { border-color: rgba(34, 197, 94, 0.45); }
-    .card.state-out_of_scope { border-color: rgba(245, 158, 11, 0.5); }
-    .card.state-error { border-color: rgba(239, 68, 68, 0.55); }
-    .query-form {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    input[type="text"] {
-      flex: 1 1 320px;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 12px 14px;
-      border-radius: 10px;
-      font-size: 1rem;
-      outline: none;
-    }
-    input[type="text"]:focus {
-      border-color: var(--accent);
-    }
-    button.primary {
-      background: var(--accent);
-      color: #082f49;
-      font-weight: 700;
-      border: none;
-      padding: 12px 20px;
-      border-radius: 10px;
-      cursor: pointer;
-      font-size: 0.95rem;
-      display: inline-flex;
-      align-items: center;
+    .sample-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
-    button.primary:disabled {
-      opacity: 0.65;
-      cursor: wait;
+    @media (max-width: 640px) {
+      .sample-list { grid-template-columns: 1fr; }
     }
-    .spinner {
-      width: 14px;
-      height: 14px;
-      border: 2px solid rgba(8, 47, 73, 0.3);
-      border-top-color: #082f49;
-      border-radius: 50%;
-      animation: spin 0.75s linear infinite;
-    }
-    @keyframes spin {
-      to { transform: rotate(360deg); }
-    }
-    .presets {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 12px;
-    }
-    .chip {
-      background: var(--panel-2);
-      color: var(--muted);
+    .sample-btn {
+      text-align: left;
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 0.82rem;
+      padding: 11px 13px;
       cursor: pointer;
-    }
-    .chip:hover {
-      color: var(--text);
-      border-color: var(--accent);
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: 1.1fr 1.05fr;
-      gap: 18px;
-      align-items: start;
-    }
-    @media (max-width: 920px) {
-      .grid { grid-template-columns: 1fr; }
-    }
-    .section-title {
+      color: var(--text-2);
+      font-size: 0.86rem;
+      line-height: 1.4;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin: 0 0 12px;
-      font-size: 0.9rem;
+      gap: 10px;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .sample-btn:hover {
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+    .sample-arrow {
       color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
+      font-size: 0.9rem;
+      flex-shrink: 0;
     }
-    .status-pill {
-      font-size: 0.75rem;
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-weight: 600;
-      text-transform: none;
-      letter-spacing: 0;
+
+    .turn-group {
+      margin-bottom: 24px;
     }
-    .status-ok { background: rgba(34, 197, 94, 0.16); color: var(--accent-2); }
-    .status-out_of_scope { background: rgba(245, 158, 11, 0.16); color: var(--warn); }
-    .status-clarification_needed { background: rgba(56, 189, 248, 0.16); color: var(--accent); }
-    .status-error { background: rgba(239, 68, 68, 0.16); color: var(--err); }
-    .tools-bar {
+    .user-row {
       display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
+      justify-content: flex-end;
       margin-bottom: 12px;
     }
-    .tool-pill {
-      display: inline-flex;
+    .user-bubble {
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 14px;
+      border-bottom-right-radius: 4px;
+      max-width: 82%;
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+    .assistant-row {
+      padding: 2px 2px 10px;
+      border-bottom: 1px solid #f4f4f5;
+    }
+    .assistant-row.selected-turn {
+      border-bottom-color: var(--border-strong);
+    }
+    .assistant-meta-top {
+      display: flex;
       align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 8px;
+      gap: 8px;
+      margin-bottom: 6px;
       font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .assistant-name {
       font-weight: 600;
-      background: var(--panel-2);
+      color: var(--text);
+    }
+    .status-pill {
+      font-size: 0.72rem;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-weight: 500;
       border: 1px solid var(--border);
     }
-    .tool-pill.rag { border-color: rgba(167, 139, 250, 0.5); color: var(--rag); }
-    .tool-pill.weather { border-color: rgba(56, 189, 248, 0.5); color: var(--weather); }
-    .tool-pill.none { color: var(--muted); }
-    .tool-pill .dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--accent-2);
-    }
-    .tool-pill.failed .dot { background: var(--err); }
+    .status-ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-border); }
+    .status-out_of_scope { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-border); }
+    .status-clarification_needed { background: #eff6ff; color: var(--link); border-color: #bfdbfe; }
+    .status-error { background: var(--err-bg); color: var(--err); border-color: var(--err-border); }
+
     .answer-box {
       line-height: 1.65;
-      font-size: 0.96rem;
+      font-size: 0.94rem;
       color: var(--text);
     }
     .answer-box h1, .answer-box h2, .answer-box h3, .answer-box h4 {
-      margin: 14px 0 8px;
-      color: #f8fafc;
-      line-height: 1.3;
+      margin: 14px 0 6px;
+      color: var(--text);
+      font-weight: 650;
+      line-height: 1.35;
     }
-    .answer-box h2 { font-size: 1.15rem; }
-    .answer-box h3 { font-size: 1.04rem; color: var(--accent); }
-    .answer-box p { margin: 8px 0; }
+    .answer-box h2 { font-size: 1.08rem; }
+    .answer-box h3 { font-size: 0.98rem; }
+    .answer-box p { margin: 6px 0 8px; }
     .answer-box ul, .answer-box ol {
       margin: 6px 0 10px;
       padding-left: 20px;
     }
-    .answer-box li { margin-bottom: 5px; }
+    .answer-box li { margin-bottom: 4px; }
     .answer-box code {
-      background: var(--panel-2);
+      background: var(--surface-2);
       border: 1px solid var(--border);
       padding: 1px 5px;
-      border-radius: 5px;
+      border-radius: 4px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.85em;
     }
-    .loading-banner {
+
+    .assistant-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .tools-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tool-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 0.74rem;
+      font-weight: 500;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-2);
+    }
+    .tool-pill .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #16a34a;
+    }
+    .tool-pill.failed .dot { background: #dc2626; }
+    .inspect-link {
+      background: none;
+      border: none;
+      padding: 2px 4px;
+      font-size: 0.76rem;
+      font-weight: 500;
+      color: var(--link);
+      cursor: pointer;
+    }
+    .inspect-link:hover { text-decoration: underline; }
+
+    .loading-row {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 12px;
-      border-radius: 10px;
-      background: rgba(56, 189, 248, 0.08);
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      color: var(--accent);
-      font-size: 0.9rem;
+      gap: 9px;
+      color: var(--muted);
+      font-size: 0.88rem;
+      padding: 8px 0;
     }
-    .loading-banner .spinner {
-      border-color: rgba(56, 189, 248, 0.25);
-      border-top-color: var(--accent);
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid var(--border-strong);
+      border-top-color: var(--text);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
     }
-    .trace-list {
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .composer-wrap {
+      flex-shrink: 0;
+      padding: 10px 20px 18px;
+      background: var(--bg);
+    }
+    .composer-box {
+      max-width: 720px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 6px 6px 14px;
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      background: var(--bg);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+    .composer-box:focus-within {
+      border-color: var(--text);
+    }
+    .composer-box input[type="text"] {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-size: 0.94rem;
+      color: var(--text);
+      padding: 6px 0;
+    }
+    .composer-box input[type="text"]::placeholder {
+      color: #a1a1aa;
+    }
+    button.send-btn {
+      background: var(--accent);
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button.send-btn:hover:not(:disabled) { background: #27272a; }
+    button.send-btn:disabled { opacity: 0.55; cursor: wait; }
+    .send-btn .spinner {
+      border-color: rgba(255, 255, 255, 0.35);
+      border-top-color: #ffffff;
+    }
+
+    /* Right Inspector Pane */
+    .inspector-pane {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+    }
+    .inspector-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg);
+    }
+    .inspector-title {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .inspector-meta {
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .inspector-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px 24px;
+    }
+    .trace-empty {
+      color: var(--muted);
+      font-size: 0.83rem;
+      line-height: 1.5;
+      padding: 8px 2px;
+    }
+    .timeline {
+      position: relative;
+      padding-left: 16px;
+      border-left: 1px solid var(--border-strong);
+      margin-left: 5px;
       display: flex;
       flex-direction: column;
       gap: 10px;
     }
     .trace-item {
-      background: var(--panel-2);
+      position: relative;
+      background: var(--bg);
       border: 1px solid var(--border);
-      border-left: 3px solid var(--accent);
       border-radius: 8px;
-      padding: 10px 12px;
-      font-size: 0.85rem;
+      padding: 10px 11px;
+      font-size: 0.81rem;
     }
-    .trace-item.tool_error, .trace-item.error_fallback { border-left-color: var(--err); }
-    .trace-item.tool_call.cat-rag { border-left-color: var(--rag); }
-    .trace-item.tool_call.cat-weather { border-left-color: var(--weather); }
-    .trace-item.final_answer { border-left-color: var(--accent-2); }
+    .trace-item::before {
+      content: "";
+      position: absolute;
+      left: -21px;
+      top: 13px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #a1a1aa;
+      border: 2px solid var(--surface);
+    }
+    .trace-item.tool_call::before, .trace-item.final_answer::before { background: #16a34a; }
+    .trace-item.tool_error::before, .trace-item.error_fallback::before { background: #dc2626; }
+    .trace-item.llm_decision::before { background: var(--text); }
+
     .trace-head {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
       gap: 8px;
-      flex-wrap: wrap;
       font-weight: 600;
-      margin-bottom: 6px;
+      color: var(--text);
+      margin-bottom: 5px;
+      line-height: 1.35;
     }
     .trace-badges {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
+      gap: 4px;
+      flex-shrink: 0;
     }
-    .cat-tag, .exec-tag, .time-tag {
-      font-size: 0.72rem;
-      padding: 2px 7px;
-      border-radius: 6px;
+    .tag {
+      font-size: 0.69rem;
+      padding: 1px 6px;
+      border-radius: 4px;
       font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-2);
     }
-    .cat-tag.rag { background: rgba(167, 139, 250, 0.16); color: var(--rag); }
-    .cat-tag.weather { background: rgba(56, 189, 248, 0.16); color: var(--weather); }
-    .exec-tag.ok { background: rgba(34, 197, 94, 0.16); color: var(--accent-2); }
-    .exec-tag.err { background: rgba(239, 68, 68, 0.16); color: var(--err); }
-    .time-tag { background: rgba(148, 163, 184, 0.12); color: var(--muted); }
+    .tag.ok { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok); }
+    .tag.err { background: var(--err-bg); border-color: var(--err-border); color: var(--err); }
     .trace-why {
-      color: #cbd5e1;
-      font-size: 0.82rem;
-      margin-bottom: 8px;
+      color: var(--text-2);
+      font-size: 0.79rem;
       line-height: 1.45;
+      margin-bottom: 7px;
     }
-    .metrics-grid {
+    .kv-list {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
-      gap: 6px;
-      margin-bottom: 8px;
-    }
-    .metric-box {
-      background: rgba(15, 23, 42, 0.75);
-      border: 1px solid rgba(51, 65, 85, 0.65);
+      grid-template-columns: auto 1fr;
+      gap: 3px 10px;
+      font-size: 0.76rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
       border-radius: 6px;
-      padding: 6px 8px;
+      padding: 7px 9px;
+      margin-bottom: 7px;
     }
-    .metric-label {
-      font-size: 0.68rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
+    .kv-k {
       color: var(--muted);
+      font-weight: 500;
     }
-    .metric-val {
-      font-size: 0.8rem;
-      font-weight: 600;
+    .kv-v {
       color: var(--text);
-      margin-top: 2px;
+      font-weight: 500;
       word-break: break-word;
     }
     .sources-box {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      margin-bottom: 8px;
+      margin-bottom: 7px;
     }
     .source-card {
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid rgba(167, 139, 250, 0.28);
+      background: var(--surface);
+      border: 1px solid var(--border);
       border-radius: 6px;
       padding: 7px 9px;
     }
@@ -343,100 +533,129 @@ HTML_UI = r"""<!DOCTYPE html>
       display: flex;
       justify-content: space-between;
       gap: 8px;
-      font-size: 0.76rem;
+      font-size: 0.74rem;
       font-weight: 600;
-      color: var(--rag);
-      margin-bottom: 4px;
+      color: var(--text);
+      margin-bottom: 3px;
     }
-    .source-excerpt {
-      font-size: 0.78rem;
-      color: #cbd5e1;
-      line-height: 1.45;
-    }
-    details.trace-details {
-      margin-top: 6px;
-    }
-    details.trace-details summary {
-      cursor: pointer;
-      color: var(--accent);
-      font-size: 0.78rem;
-      font-weight: 600;
-      user-select: none;
-      padding: 3px 0;
-    }
-    pre.trace-meta {
-      margin: 6px 0 0;
+    .source-score {
       color: var(--muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 500;
+    }
+    .source-excerpt {
+      font-size: 0.76rem;
+      color: var(--text-2);
+      line-height: 1.45;
+    }
+    details.trace-details { margin-top: 4px; }
+    details.trace-details summary {
+      cursor: pointer;
+      color: var(--link);
       font-size: 0.75rem;
+      font-weight: 500;
+      user-select: none;
+      padding: 2px 0;
+    }
+    pre.trace-meta {
+      margin: 4px 0 0;
+      color: var(--text-2);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.72rem;
       white-space: pre-wrap;
       word-break: break-word;
-      background: rgba(15, 23, 42, 0.85);
+      background: var(--surface);
       border-radius: 6px;
-      padding: 8px 10px;
-      border: 1px solid rgba(51, 65, 85, 0.6);
-      max-height: 280px;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      max-height: 240px;
       overflow-y: auto;
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
+  <div class="app-shell">
+    <header class="topbar">
       <div class="brand">
-        <h1>TripMate AI</h1>
-        <p>Agentic travel assistant — LangGraph · FAISS destination RAG · Open-Meteo forecasts & historical climate</p>
+        <span class="brand-mark">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+          </svg>
+          TripMate AI
+        </span>
+        <span class="brand-sub">Agentic travel assistant — LangGraph · FAISS destination RAG · Open-Meteo forecasts & historical climate</span>
       </div>
-      <div class="badges">
-        <span class="badge">Cities: Tokyo · Paris · Cairo · Reykjavik</span>
+      <div class="topbar-actions">
+        <span class="dest-label">Tokyo · Paris · Cairo · Reykjavik</span>
+        <button class="ghost-btn" id="clearBtn" type="button">New chat</button>
+        <button class="ghost-btn" id="toggleInspectorBtn" type="button">Hide trace</button>
       </div>
     </header>
 
-    <div class="card">
-      <form class="query-form" id="chatForm">
-        <input id="queryInput" type="text" placeholder="Ask about visas, local customs, weather, safety, or what to pack..." required />
-        <button class="primary" id="submitBtn" type="submit">Ask TripMate</button>
-      </form>
-      <div class="presets">
-        <button class="chip" type="button" data-q="What are the visa and entry requirements for Tokyo?">Visa (RAG): Tokyo visa</button>
-        <button class="chip" type="button" data-q="What is the weather like in Reykjavik in January?">Weather: Reykjavik Jan</button>
-        <button class="chip" type="button" data-q="What should I pack for Tokyo in November?">Multi-tool: Pack Tokyo Nov</button>
-        <button class="chip" type="button" data-q="Can you book my flight to Tokyo for November 10?">Out-of-scope: Book flight</button>
-      </div>
-    </div>
+    <main class="workspace" id="workspace">
+      <section class="chat-pane">
+        <div class="messages-scroll" id="messagesScroll">
+          <div class="chat-inner" id="chatThread">
+            <div class="empty-state" id="emptyState">
+              <h2>Plan a trip</h2>
+              <p>Ask about visa and entry notes, local customs, safety, packing lists, or weather for Tokyo, Paris, Cairo, and Reykjavik.</p>
+              <div class="sample-list">
+                <button class="sample-btn" type="button" data-q="What are the visa and entry requirements for Tokyo?">
+                  <span>What are the visa and entry requirements for Tokyo?</span>
+                  <span class="sample-arrow">→</span>
+                </button>
+                <button class="sample-btn" type="button" data-q="What is the weather like in Reykjavik in January?">
+                  <span>What is the weather like in Reykjavik in January?</span>
+                  <span class="sample-arrow">→</span>
+                </button>
+                <button class="sample-btn" type="button" data-q="What should I pack for Tokyo in November?">
+                  <span>What should I pack for Tokyo in November?</span>
+                  <span class="sample-arrow">→</span>
+                </button>
+                <button class="sample-btn" type="button" data-q="Can you book my flight to Tokyo for November 10?">
+                  <span>Can you book my flight to Tokyo for November 10?</span>
+                  <span class="sample-arrow">→</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
 
-    <div class="grid">
-      <div class="card" id="responseCard">
-        <div class="section-title">
-          <span>Response</span>
-          <span id="statusPill"></span>
+        <div class="composer-wrap">
+          <form class="composer-box" id="chatForm">
+            <input id="queryInput" type="text" placeholder="Ask about visas, customs, weather, or packing..." autocomplete="off" required />
+            <button class="send-btn" id="submitBtn" type="submit">Ask</button>
+          </form>
         </div>
-        <div id="toolsBar" class="tools-bar"></div>
-        <div id="answerBox" class="answer-box">Submit a travel question above to see TripMate's synthesized answer and reasoning trace.</div>
-      </div>
+      </section>
 
-      <div class="card">
-        <div class="section-title">
-          <span>Reasoning & Tool Trace</span>
-          <span id="durationMeta" style="font-size:0.78rem;"></span>
+      <aside class="inspector-pane" id="inspectorPane">
+        <div class="inspector-header">
+          <span class="inspector-title">Execution trace</span>
+          <span class="inspector-meta" id="durationMeta">Idle</span>
         </div>
-        <div id="traceList" class="trace-list">
-          <pre class="trace-meta">No trace yet.</pre>
+        <div class="inspector-scroll" id="traceList">
+          <div class="trace-empty">Send a question to inspect the agent's tool decisions, retrieved destination sources, weather lookups, and timings.</div>
         </div>
-      </div>
-    </div>
+      </aside>
+    </main>
   </div>
 
   <script>
     const form = document.getElementById("chatForm");
     const input = document.getElementById("queryInput");
     const submitBtn = document.getElementById("submitBtn");
-    const responseCard = document.getElementById("responseCard");
-    const toolsBar = document.getElementById("toolsBar");
-    const answerBox = document.getElementById("answerBox");
+    const chatThread = document.getElementById("chatThread");
+    const messagesScroll = document.getElementById("messagesScroll");
+    const emptyState = document.getElementById("emptyState");
     const traceList = document.getElementById("traceList");
-    const statusPill = document.getElementById("statusPill");
     const durationMeta = document.getElementById("durationMeta");
+    const workspace = document.getElementById("workspace");
+    const toggleInspectorBtn = document.getElementById("toggleInspectorBtn");
+    const clearBtn = document.getElementById("clearBtn");
+
+    let activeRowEl = null;
 
     function decodeHtmlEntities(text) {
       const map = {
@@ -559,43 +778,36 @@ HTML_UI = r"""<!DOCTYPE html>
       closeList();
     }
 
-    function renderToolPills(toolsCalled) {
-      toolsBar.innerHTML = "";
+    function renderToolPills(container, toolsCalled) {
+      container.innerHTML = "";
       if (!toolsCalled || toolsCalled.length === 0) {
         const pill = document.createElement("span");
-        pill.className = "tool-pill none";
-        pill.textContent = "Tools: None (direct response)";
-        toolsBar.appendChild(pill);
+        pill.className = "tool-pill";
+        pill.textContent = "Direct reply (no tools)";
+        container.appendChild(pill);
         return;
       }
       for (const t of toolsCalled) {
-        const isRag = t.tool_name === "search_destination_guide";
         const pill = document.createElement("span");
-        pill.className = "tool-pill " + (isRag ? "rag" : "weather") + (t.success ? "" : " failed");
+        pill.className = "tool-pill" + (t.success ? "" : " failed");
         const dot = document.createElement("span");
         dot.className = "dot";
         pill.appendChild(dot);
-
-        const label = isRag ? "RAG" : "Weather";
-        const stateText = t.success ? "OK" : "Error";
-        const ms = typeof t.duration_ms === "number" ? `${t.duration_ms.toFixed(1)} ms` : "";
-        pill.appendChild(document.createTextNode(`${t.tool_name} (${label}) · ${stateText} · ${ms}`));
-        toolsBar.appendChild(pill);
+        const ms = typeof t.duration_ms === "number" ? ` · ${t.duration_ms.toFixed(0)} ms` : "";
+        pill.appendChild(document.createTextNode(`${t.tool_name}${ms}`));
+        container.appendChild(pill);
       }
     }
 
-    function addMetric(grid, label, value) {
-      const box = document.createElement("div");
-      box.className = "metric-box";
-      const lbl = document.createElement("div");
-      lbl.className = "metric-label";
-      lbl.textContent = label;
-      const val = document.createElement("div");
-      val.className = "metric-val";
-      val.textContent = decodeHtmlEntities(String(value));
-      box.appendChild(lbl);
-      box.appendChild(val);
-      grid.appendChild(box);
+    function addKvRow(grid, label, value) {
+      const k = document.createElement("div");
+      k.className = "kv-k";
+      k.textContent = label;
+      const v = document.createElement("div");
+      v.className = "kv-v";
+      v.textContent = decodeHtmlEntities(String(value));
+      grid.appendChild(k);
+      grid.appendChild(v);
     }
 
     function createCollapsibleJson(title, dataObj, openByDefault = false) {
@@ -612,6 +824,136 @@ HTML_UI = r"""<!DOCTYPE html>
       return details;
     }
 
+    function renderTracePanel(data) {
+      const st = data.status || "ok";
+      const ms = typeof data.total_duration_ms === "number" ? `${data.total_duration_ms.toFixed(0)} ms` : "";
+      durationMeta.textContent = `${st}${ms ? " · " + ms : ""}`;
+
+      traceList.innerHTML = "";
+      const trace = data.trace || [];
+      if (trace.length === 0) {
+        traceList.innerHTML = '<div class="trace-empty">No trace recorded.</div>';
+        return;
+      }
+
+      const timeline = document.createElement("div");
+      timeline.className = "timeline";
+
+      trace.forEach(step => {
+        const details = step.details || {};
+        const cat = details.tool_category || "";
+        const div = document.createElement("div");
+        div.className = "trace-item " + (step.event_type || "");
+
+        const head = document.createElement("div");
+        head.className = "trace-head";
+
+        const titleSpan = document.createElement("span");
+        titleSpan.textContent = decodeHtmlEntities(`[${step.step}] ${step.summary}`);
+        head.appendChild(titleSpan);
+
+        const badges = document.createElement("span");
+        badges.className = "trace-badges";
+        if (cat) {
+          const tag = document.createElement("span");
+          tag.className = "tag";
+          tag.textContent = cat === "rag" ? "RAG" : "Weather";
+          badges.appendChild(tag);
+        }
+        if (typeof details.success === "boolean") {
+          const execTag = document.createElement("span");
+          execTag.className = "tag " + (details.success ? "ok" : "err");
+          execTag.textContent = details.success ? "OK" : "Error";
+          badges.appendChild(execTag);
+        }
+        if (typeof details.duration_ms === "number") {
+          const timeTag = document.createElement("span");
+          timeTag.className = "tag";
+          timeTag.textContent = `${details.duration_ms.toFixed(1)} ms`;
+          badges.appendChild(timeTag);
+        }
+        if (badges.childNodes.length > 0) head.appendChild(badges);
+        div.appendChild(head);
+
+        if (details.why) {
+          const whyDiv = document.createElement("div");
+          whyDiv.className = "trace-why";
+          whyDiv.textContent = decodeHtmlEntities(details.why);
+          div.appendChild(whyDiv);
+        }
+
+        const resultSummary = details.result_summary || {};
+        if (cat === "rag" && details.result_summary) {
+          const kv = document.createElement("div");
+          kv.className = "kv-list";
+          addKvRow(kv, "Destination", (resultSummary.retrieved_destinations || []).join(", ") || "None");
+          addKvRow(kv, "Topic", (resultSummary.retrieved_topics || []).join(", ") || "None");
+          addKvRow(kv, "Chunks", `${resultSummary.count ?? 0} (top score: ${resultSummary.top_score ?? 0})`);
+          addKvRow(kv, "Relevance", resultSummary.relevance_status || "unknown");
+          div.appendChild(kv);
+
+          const sources = resultSummary.retrieved_sources || [];
+          if (sources.length > 0) {
+            const srcBox = document.createElement("div");
+            srcBox.className = "sources-box";
+            sources.forEach(src => {
+              const sc = document.createElement("div");
+              sc.className = "source-card";
+              const sh = document.createElement("div");
+              sh.className = "source-head";
+              const left = document.createElement("span");
+              left.textContent = decodeHtmlEntities(`${src.destination} · ${src.topic}`);
+              const right = document.createElement("span");
+              right.className = "source-score";
+              right.textContent = `${src.similarity_score}`;
+              sh.appendChild(left);
+              sh.appendChild(right);
+              const ex = document.createElement("div");
+              ex.className = "source-excerpt";
+              ex.textContent = decodeHtmlEntities(src.excerpt);
+              sc.appendChild(sh);
+              sc.appendChild(ex);
+              srcBox.appendChild(sc);
+            });
+            div.appendChild(srcBox);
+          }
+        } else if (cat === "weather" && details.result_summary) {
+          const kv = document.createElement("div");
+          kv.className = "kv-list";
+          addKvRow(kv, "City", resultSummary.city || "N/A");
+          addKvRow(kv, "Data type", resultSummary.data_type || "N/A");
+          addKvRow(kv, "Conditions", resultSummary.conditions || resultSummary.error || "N/A");
+          if (Array.isArray(resultSummary.temp_range_c)) {
+            addKvRow(kv, "Temp (°C)", `${resultSummary.temp_range_c[0]} to ${resultSummary.temp_range_c[1]}`);
+          }
+          div.appendChild(kv);
+        }
+
+        if (details.arguments) {
+          div.appendChild(createCollapsibleJson("Arguments", details.arguments, false));
+        }
+        if (details.result_summary) {
+          div.appendChild(createCollapsibleJson("Tool output JSON", details.result_summary, false));
+        }
+
+        const residual = Object.fromEntries(
+          Object.entries(details).filter(
+            ([k, v]) =>
+              v !== null &&
+              v !== undefined &&
+              !["why", "tool_category", "success", "duration_ms", "arguments", "result_summary", "started_at", "ended_at"].includes(k)
+          )
+        );
+        if (Object.keys(residual).length > 0 && step.event_type === "llm_decision") {
+          div.appendChild(createCollapsibleJson("Decision payload", residual, false));
+        }
+
+        timeline.appendChild(div);
+      });
+
+      traceList.appendChild(timeline);
+    }
+
     function setLoadingState(loading) {
       submitBtn.disabled = loading;
       submitBtn.innerHTML = "";
@@ -619,13 +961,34 @@ HTML_UI = r"""<!DOCTYPE html>
         const sp = document.createElement("span");
         sp.className = "spinner";
         submitBtn.appendChild(sp);
-        submitBtn.appendChild(document.createTextNode("Reasoning..."));
       } else {
-        submitBtn.textContent = "Ask TripMate";
+        submitBtn.textContent = "Ask";
       }
     }
 
-    document.querySelectorAll(".chip").forEach(btn => {
+    function selectTurn(rowEl, data) {
+      if (activeRowEl) activeRowEl.classList.remove("selected-turn");
+      activeRowEl = rowEl;
+      activeRowEl.classList.add("selected-turn");
+      renderTracePanel(data);
+    }
+
+    toggleInspectorBtn.addEventListener("click", () => {
+      const hidden = workspace.classList.toggle("inspector-hidden");
+      toggleInspectorBtn.textContent = hidden ? "Show trace" : "Hide trace";
+    });
+
+    clearBtn.addEventListener("click", () => {
+      chatThread.innerHTML = "";
+      chatThread.appendChild(emptyState);
+      emptyState.style.display = "block";
+      activeRowEl = null;
+      durationMeta.textContent = "Idle";
+      traceList.innerHTML = '<div class="trace-empty">Send a question to inspect the agent\'s tool decisions, retrieved destination sources, weather lookups, and timings.</div>';
+      input.focus();
+    });
+
+    document.querySelectorAll(".sample-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         input.value = btn.dataset.q;
         form.requestSubmit();
@@ -637,15 +1000,31 @@ HTML_UI = r"""<!DOCTYPE html>
       const query = input.value.trim();
       if (!query) return;
 
+      emptyState.style.display = "none";
+      input.value = "";
       setLoadingState(true);
-      responseCard.className = "card";
-      toolsBar.innerHTML = "";
-      statusPill.className = "";
-      statusPill.textContent = "";
-      durationMeta.textContent = "";
 
-      answerBox.innerHTML = '<div class="loading-banner"><span class="spinner"></span><span>Running LangGraph agent, RAG retrieval, and weather checks...</span></div>';
-      traceList.innerHTML = '<div class="loading-banner"><span class="spinner"></span><span>Recording reasoning & tool trace...</span></div>';
+      const turn = document.createElement("div");
+      turn.className = "turn-group";
+
+      const userRow = document.createElement("div");
+      userRow.className = "user-row";
+      const userBubble = document.createElement("div");
+      userBubble.className = "user-bubble";
+      userBubble.textContent = query;
+      userRow.appendChild(userBubble);
+      turn.appendChild(userRow);
+
+      const assistantRow = document.createElement("div");
+      assistantRow.className = "assistant-row";
+      assistantRow.innerHTML = '<div class="loading-row"><span class="spinner"></span><span>Thinking and checking sources...</span></div>';
+      turn.appendChild(assistantRow);
+
+      chatThread.appendChild(turn);
+      messagesScroll.scrollTop = messagesScroll.scrollHeight;
+
+      durationMeta.textContent = "Running...";
+      traceList.innerHTML = '<div class="loading-row"><span class="spinner"></span><span>Executing LangGraph workflow...</span></div>';
 
       try {
         const res = await fetch("/api/chat", {
@@ -654,151 +1033,61 @@ HTML_UI = r"""<!DOCTYPE html>
           body: JSON.stringify({ query })
         });
         const data = await res.json();
-
         const st = data.status || "ok";
-        responseCard.className = "card state-" + st;
-        statusPill.className = "status-pill status-" + st;
-        statusPill.textContent = st;
 
-        if (typeof data.total_duration_ms === "number") {
-          durationMeta.textContent = data.total_duration_ms.toFixed(0) + " ms";
-        }
+        assistantRow.innerHTML = "";
 
-        renderToolPills(data.tools_called || []);
-        renderMarkdown(answerBox, data.answer || data.detail || "No response.");
+        const metaTop = document.createElement("div");
+        metaTop.className = "assistant-meta-top";
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "assistant-name";
+        nameSpan.textContent = "TripMate";
+        metaTop.appendChild(nameSpan);
+        const stPill = document.createElement("span");
+        stPill.className = "status-pill status-" + st;
+        stPill.textContent = st;
+        metaTop.appendChild(stPill);
+        assistantRow.appendChild(metaTop);
 
-        traceList.innerHTML = "";
-        const trace = data.trace || [];
-        if (trace.length === 0) {
-          traceList.innerHTML = '<pre class="trace-meta">No trace recorded.</pre>';
-        } else {
-          trace.forEach(step => {
-            const details = step.details || {};
-            const cat = details.tool_category || "";
-            const div = document.createElement("div");
-            div.className = "trace-item " + (step.event_type || "") + (cat ? " cat-" + cat : "");
+        const ansBox = document.createElement("div");
+        ansBox.className = "answer-box";
+        renderMarkdown(ansBox, data.answer || data.detail || "No response.");
+        assistantRow.appendChild(ansBox);
 
-            const head = document.createElement("div");
-            head.className = "trace-head";
+        const footer = document.createElement("div");
+        footer.className = "assistant-footer";
+        const toolsBar = document.createElement("div");
+        toolsBar.className = "tools-bar";
+        renderToolPills(toolsBar, data.tools_called || []);
+        footer.appendChild(toolsBar);
 
-            const titleSpan = document.createElement("span");
-            titleSpan.textContent = decodeHtmlEntities(`[Step ${step.step}] ${step.event_type} — ${step.summary}`);
-            head.appendChild(titleSpan);
+        const inspectBtn = document.createElement("button");
+        inspectBtn.type = "button";
+        inspectBtn.className = "inspect-link";
+        inspectBtn.textContent = "View trace →";
+        inspectBtn.addEventListener("click", () => {
+          if (workspace.classList.contains("inspector-hidden")) {
+            workspace.classList.remove("inspector-hidden");
+            toggleInspectorBtn.textContent = "Hide trace";
+          }
+          selectTurn(assistantRow, data);
+        });
+        footer.appendChild(inspectBtn);
+        assistantRow.appendChild(footer);
 
-            const badges = document.createElement("span");
-            badges.className = "trace-badges";
-            if (cat) {
-              const tag = document.createElement("span");
-              tag.className = "cat-tag " + cat;
-              tag.textContent = cat === "rag" ? "RAG Guide" : "Open-Meteo Weather";
-              badges.appendChild(tag);
-            }
-            if (typeof details.success === "boolean") {
-              const execTag = document.createElement("span");
-              execTag.className = "exec-tag " + (details.success ? "ok" : "err");
-              execTag.textContent = details.success ? "SUCCESS" : "FAILED";
-              badges.appendChild(execTag);
-            }
-            if (typeof details.duration_ms === "number") {
-              const timeTag = document.createElement("span");
-              timeTag.className = "time-tag";
-              timeTag.textContent = `${details.duration_ms.toFixed(1)} ms`;
-              badges.appendChild(timeTag);
-            }
-            if (badges.childNodes.length > 0) {
-              head.appendChild(badges);
-            }
-            div.appendChild(head);
-
-            if (details.why) {
-              const whyDiv = document.createElement("div");
-              whyDiv.className = "trace-why";
-              const strong = document.createElement("strong");
-              strong.textContent = "Why selected: ";
-              whyDiv.appendChild(strong);
-              whyDiv.appendChild(document.createTextNode(decodeHtmlEntities(details.why)));
-              div.appendChild(whyDiv);
-            }
-
-            const resultSummary = details.result_summary || {};
-            if (cat === "rag" && details.result_summary) {
-              const grid = document.createElement("div");
-              grid.className = "metrics-grid";
-              const dests = (resultSummary.retrieved_destinations || []).join(", ") || "None";
-              const topics = (resultSummary.retrieved_topics || []).join(", ") || "None";
-              addMetric(grid, "Destination", dests);
-              addMetric(grid, "Topic", topics);
-              addMetric(grid, "Chunks", resultSummary.count ?? 0);
-              addMetric(grid, "Top Similarity", resultSummary.top_score ?? 0);
-              addMetric(grid, "Relevance", resultSummary.relevance_status || "unknown");
-              div.appendChild(grid);
-
-              const sources = resultSummary.retrieved_sources || [];
-              if (sources.length > 0) {
-                const srcBox = document.createElement("div");
-                srcBox.className = "sources-box";
-                sources.forEach(src => {
-                  const sc = document.createElement("div");
-                  sc.className = "source-card";
-                  const sh = document.createElement("div");
-                  sh.className = "source-head";
-                  const left = document.createElement("span");
-                  left.textContent = decodeHtmlEntities(`${src.destination} · ${src.topic}`);
-                  const right = document.createElement("span");
-                  right.textContent = `score: ${src.similarity_score}`;
-                  sh.appendChild(left);
-                  sh.appendChild(right);
-                  const ex = document.createElement("div");
-                  ex.className = "source-excerpt";
-                  ex.textContent = decodeHtmlEntities(src.excerpt);
-                  sc.appendChild(sh);
-                  sc.appendChild(ex);
-                  srcBox.appendChild(sc);
-                });
-                div.appendChild(srcBox);
-              }
-            } else if (cat === "weather" && details.result_summary) {
-              const grid = document.createElement("div");
-              grid.className = "metrics-grid";
-              addMetric(grid, "City", resultSummary.city || "N/A");
-              addMetric(grid, "Data Type", resultSummary.data_type || "N/A");
-              addMetric(grid, "Conditions", resultSummary.conditions || resultSummary.error || "N/A");
-              if (Array.isArray(resultSummary.temp_range_c)) {
-                addMetric(grid, "Temp (°C)", `${resultSummary.temp_range_c[0]} to ${resultSummary.temp_range_c[1]}`);
-              }
-              div.appendChild(grid);
-            }
-
-            if (details.arguments) {
-              div.appendChild(createCollapsibleJson("Tool Arguments", details.arguments, false));
-            }
-            if (details.result_summary) {
-              div.appendChild(createCollapsibleJson("Tool Output JSON", details.result_summary, false));
-            }
-
-            const residual = Object.fromEntries(
-              Object.entries(details).filter(
-                ([k, v]) =>
-                  v !== null &&
-                  v !== undefined &&
-                  !["why", "tool_category", "success", "duration_ms", "arguments", "result_summary"].includes(k)
-              )
-            );
-            if (Object.keys(residual).length > 0) {
-              div.appendChild(createCollapsibleJson("Step Details (JSON)", residual, step.event_type === "llm_decision"));
-            }
-
-            traceList.appendChild(div);
-          });
-        }
+        selectTurn(assistantRow, data);
       } catch (err) {
-        responseCard.className = "card state-error";
-        statusPill.className = "status-pill status-error";
-        statusPill.textContent = "error";
-        answerBox.textContent = "Request failed: " + err.message;
-        traceList.innerHTML = "";
+        assistantRow.innerHTML = "";
+        const errBox = document.createElement("div");
+        errBox.className = "answer-box";
+        errBox.textContent = "Request failed: " + err.message;
+        assistantRow.appendChild(errBox);
+        durationMeta.textContent = "error";
+        traceList.innerHTML = '<div class="trace-empty">Request failed before receiving a trace.</div>';
       } finally {
         setLoadingState(false);
+        messagesScroll.scrollTop = messagesScroll.scrollHeight;
+        input.focus();
       }
     });
   </script>
