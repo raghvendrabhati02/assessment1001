@@ -1,6 +1,6 @@
 # TripMate AI — Agentic Travel Assistant
 
-**Loom Walkthrough Video:** https://www.loom.com/share/ed8274a52c6b4243851c4970442c5319
+**Loom Walkthrough Video:** https://www.loom.com/share/198a779c05424cddbc1be0b44e1eb4a7
 
 ## 1. Project Overview & Assessment Objectives
 
