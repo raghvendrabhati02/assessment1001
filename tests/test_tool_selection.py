@@ -75,26 +75,68 @@ def test_single_tool_rag_selection() -> None:
     llm = ScriptedLLMClient(
         [
             LLMResponse(
-                text="I need destination customs information for Paris.",
+                text="I need destination customs information for Bangkok.",
                 tool_calls=[
                     LLMToolCall(
                         name="search_destination_guide",
-                        arguments={"query": "Paris local customs"},
-                        reason="User asked about etiquette in Paris.",
+                        arguments={
+                            "query": "Bangkok local customs",
+                            "reason": "Retrieve etiquette and temple customs for Bangkok.",
+                        },
                     )
                 ],
             ),
-            LLMResponse(text="Always greet staff with 'Bonjour' in Paris; tipping is optional."),
+            LLMResponse(
+                text="In Bangkok, dress modestly at temples and remove shoes before entering."
+            ),
         ]
     )
     agent = _build_test_agent(llm)
-    res = agent.run("What are the local customs in Paris?")
+    res = agent.run("What are the local customs in Bangkok?")
 
     assert res.status == "ok"
     assert [t.tool_name for t in res.tools_called] == ["search_destination_guide"]
     assert res.tools_called[0].success is True
+    assert res.tools_called[0].result["retrieved_destinations"] == ["Bangkok, Thailand"]
     assert any(step.event_type == "llm_decision" for step in res.trace)
     assert any(step.event_type == "tool_call" for step in res.trace)
+
+
+def test_direct_response_without_tools_and_unknown_destination() -> None:
+    direct_llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                text="TripMate covers Tokyo, Reykjavik, Bangkok, and Barcelona destination guides plus global weather."
+            )
+        ]
+    )
+    direct_agent = _build_test_agent(direct_llm)
+    direct_res = direct_agent.run("What can TripMate help me with?")
+    assert direct_res.status == "ok"
+    assert direct_res.tools_called == []
+
+    unknown_llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                tool_calls=[
+                    LLMToolCall(
+                        name="search_destination_guide",
+                        arguments={
+                            "query": "Paris visa requirements",
+                            "reason": "Check whether Paris is in the destination knowledge base.",
+                        },
+                    )
+                ]
+            ),
+            LLMResponse(
+                text="TripMate does not have destination guide info for Paris. Supported guides: Bangkok, Barcelona, Reykjavik, Tokyo."
+            ),
+        ]
+    )
+    unknown_agent = _build_test_agent(unknown_llm)
+    unknown_res = unknown_agent.run("What are the visa rules for Paris?")
+    assert unknown_res.tools_called[0].result["relevance_status"] == "unknown_destination"
+    assert unknown_res.tools_called[0].result["count"] == 0
 
 
 def test_single_tool_weather_selection() -> None:

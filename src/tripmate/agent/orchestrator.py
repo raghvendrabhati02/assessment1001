@@ -62,6 +62,11 @@ class TripMateAgent:
         self._logger = logger or logging.getLogger("tripmate")
         self._graph = self._build_graph()
 
+    @property
+    def supported_destinations(self) -> list[str]:
+        """Return the destination names loaded into this agent's RAG tool."""
+        return list(self._supported_destinations)
+
     def _build_graph(self) -> Any:
         graph = StateGraph(AgentGraphState)
         graph.add_node("validate_input", self._node_validate_input)

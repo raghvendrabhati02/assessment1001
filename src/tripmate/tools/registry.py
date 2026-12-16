@@ -13,7 +13,7 @@ from tripmate.models import ToolCallRecord
 from tripmate.tools.destination_guide import DestinationGuideTool
 from tripmate.tools.weather import WeatherTool
 
-LOW_CONFIDENCE_RAG_THRESHOLD = 0.12
+LOW_CONFIDENCE_RAG_THRESHOLD = 0.10
 
 
 class SearchDestinationGuideArgs(BaseModel):
@@ -24,7 +24,7 @@ class SearchDestinationGuideArgs(BaseModel):
         min_length=1,
         description=(
             "Natural-language question or topic to look up in the destination guide "
-            "(e.g., 'Tokyo packing tips and customs', 'Cairo visa requirements')."
+            "(e.g., 'Tokyo packing tips and customs', 'Bangkok visa requirements')."
         ),
     )
     reason: str = Field(
@@ -42,7 +42,7 @@ class GetWeatherForecastArgs(BaseModel):
     city: str = Field(
         ...,
         min_length=1,
-        description="Destination city name, e.g. 'Tokyo', 'Paris', 'Cairo', 'Reykjavik'.",
+        description="Destination city name, e.g. 'Tokyo', 'Reykjavik', 'Bangkok', 'Barcelona'.",
     )
     date_or_month: str = Field(
         ...,
@@ -130,6 +130,10 @@ class ToolRegistry:
             "relevance_status": rag_res.relevance_status,
             "low_confidence": low_confidence,
             "supported_destinations": rag_res.supported_destinations,
+            "provenance_disclaimer": (
+                "Simplified reference dataset for assessment purposes; not authoritative "
+                "or up-to-date travel or visa advice."
+            ),
             "note": rag_res.note,
         }
         if rag_res.unknown_destinations:

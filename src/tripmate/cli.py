@@ -59,7 +59,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     print("TripMate Interactive CLI (type 'exit' or 'quit' to stop)")
-    print("Supported destination guides: Tokyo, Paris, Cairo, Reykjavik\n")
+    supported = getattr(
+        agent,
+        "supported_destinations",
+        ["Bangkok, Thailand", "Barcelona, Spain", "Reykjavik, Iceland", "Tokyo, Japan"],
+    )
+    print(f"Supported destination guides: {', '.join(supported)}\n")
 
     while True:
         try:

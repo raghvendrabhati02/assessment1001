@@ -587,7 +587,7 @@ HTML_UI = r"""<!DOCTYPE html>
         <span class="brand-sub">Agentic travel assistant — LangGraph · FAISS destination RAG · Open-Meteo forecasts & historical climate</span>
       </div>
       <div class="topbar-actions">
-        <span class="dest-label">Tokyo · Paris · Cairo · Reykjavik</span>
+        <span class="dest-label">Tokyo · Reykjavik · Bangkok · Barcelona</span>
         <button class="ghost-btn" id="clearBtn" type="button">New chat</button>
         <button class="ghost-btn" id="toggleInspectorBtn" type="button">Hide trace</button>
       </div>
@@ -599,7 +599,7 @@ HTML_UI = r"""<!DOCTYPE html>
           <div class="chat-inner" id="chatThread">
             <div class="empty-state" id="emptyState">
               <h2>Plan a trip</h2>
-              <p>Ask about visa and entry notes, local customs, safety, packing lists, or weather for Tokyo, Paris, Cairo, and Reykjavik.</p>
+              <p>Ask about visa &amp; entry notes, best time to visit, local customs, packing tips, safety &amp; health, or weather for Tokyo, Reykjavik, Bangkok, and Barcelona.</p>
               <div class="sample-list">
                 <button class="sample-btn" type="button" data-q="What are the visa and entry requirements for Tokyo?">
                   <span>What are the visa and entry requirements for Tokyo?</span>
@@ -624,9 +624,10 @@ HTML_UI = r"""<!DOCTYPE html>
 
         <div class="composer-wrap">
           <form class="composer-box" id="chatForm">
-            <input id="queryInput" type="text" placeholder="Ask about visas, customs, weather, or packing..." autocomplete="off" required />
+            <input id="queryInput" type="text" placeholder="Ask about visas, customs, weather, safety, or packing..." autocomplete="off" required />
             <button class="send-btn" id="submitBtn" type="submit">Ask</button>
           </form>
+          <div style="max-width:720px;margin:6px auto 0;font-size:0.72rem;color:#71717a;text-align:center;">Simplified reference guides for Tokyo, Reykjavik, Bangkok &amp; Barcelona — verify official travel and visa rules before departure.</div>
         </div>
       </section>
 
@@ -920,11 +921,20 @@ HTML_UI = r"""<!DOCTYPE html>
         } else if (cat === "weather" && details.result_summary) {
           const kv = document.createElement("div");
           kv.className = "kv-list";
+          const dtMap = {
+            forecast: "Live short-range forecast",
+            historical_climatology: "Historical climatology (archive)",
+            mock_seasonal: "Mock seasonal data",
+            error: "Error"
+          };
           addKvRow(kv, "City", resultSummary.city || "N/A");
-          addKvRow(kv, "Data type", resultSummary.data_type || "N/A");
+          addKvRow(kv, "Data type", dtMap[resultSummary.data_type] || resultSummary.data_type || "N/A");
           addKvRow(kv, "Conditions", resultSummary.conditions || resultSummary.error || "N/A");
           if (Array.isArray(resultSummary.temp_range_c)) {
             addKvRow(kv, "Temp (°C)", `${resultSummary.temp_range_c[0]} to ${resultSummary.temp_range_c[1]}`);
+          }
+          if (typeof resultSummary.cached === "boolean") {
+            addKvRow(kv, "Source cache", resultSummary.cached ? "Cached hit" : "Fresh Open-Meteo API");
           }
           div.appendChild(kv);
         }
@@ -1051,6 +1061,13 @@ HTML_UI = r"""<!DOCTYPE html>
 
         const ansBox = document.createElement("div");
         ansBox.className = "answer-box";
+        if (st === "error") {
+          ansBox.style.background = "var(--err-bg)";
+          ansBox.style.border = "1px solid var(--err-border)";
+          ansBox.style.borderRadius = "8px";
+          ansBox.style.padding = "10px 12px";
+          ansBox.style.color = "var(--err)";
+        }
         renderMarkdown(ansBox, data.answer || data.detail || "No response.");
         assistantRow.appendChild(ansBox);
 

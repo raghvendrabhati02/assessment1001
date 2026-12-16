@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
-from pathlib import Path
 from typing import Any
 
 from tripmate.agent.llm_client import LLMMessage, LLMResponse, LLMToolCall
@@ -13,7 +11,7 @@ from tripmate.config import PROJECT_ROOT, Settings
 
 
 class DemoScriptedLLM:
-    """Deterministic demo LLM that exercises real RAG + live Open-Meteo tools when no API key is set."""
+    """Deterministic demo LLM exercising real RAG + live Open-Meteo when no API key is set."""
 
     def generate(
         self,
@@ -25,17 +23,15 @@ class DemoScriptedLLM:
         tool_messages = [m for m in messages if m.role == "tool"]
         lowered = user_query.lower()
 
-        # Out-of-scope example
         if "book" in lowered or "flight" in lowered:
             return LLMResponse(
                 text=(
                     "I cannot book flights, reserve hotels, or make purchases—that is outside "
-                    "my scope. I can help you with destination visa notes, local customs, safety "
-                    "guidance, packing advice, and weather forecasts for your trip."
+                    "my scope. I can help with destination visa notes, best times to visit, local "
+                    "customs, packing tips, safety & health notes, and weather forecasts."
                 )
             )
 
-        # Multi-tool packing query
         if "pack" in lowered and "tokyo" in lowered:
             if not tool_messages:
                 return LLMResponse(
@@ -43,13 +39,18 @@ class DemoScriptedLLM:
                     tool_calls=[
                         LLMToolCall(
                             name="search_destination_guide",
-                            arguments={"query": "Tokyo packing tips local customs"},
-                            reason="Look up Tokyo-specific packing advice and cultural norms.",
+                            arguments={
+                                "query": "Tokyo packing tips and local customs",
+                                "reason": "Look up Tokyo-specific packing advice and cultural norms.",
+                            },
                         ),
                         LLMToolCall(
                             name="get_weather_forecast",
-                            arguments={"city": "Tokyo", "date_or_month": "November"},
-                            reason="Check typical November temperatures and rainfall in Tokyo.",
+                            arguments={
+                                "city": "Tokyo",
+                                "date_or_month": "November",
+                                "reason": "Check historical seasonal November temperatures and rainfall in Tokyo.",
+                            },
                         ),
                     ],
                 )
@@ -58,65 +59,80 @@ class DemoScriptedLLM:
             t_min, t_max = weather["temp_range_c"]
             return LLMResponse(
                 text=(
-                    f"For Tokyo in November, expect {weather['conditions']} weather with "
-                    f"temperatures typically ranging from {t_min}°C to {t_max}°C "
-                    f"(around {weather['precipitation_mm']} mm monthly precipitation). "
-                    "Pack breathable layers, a warm mid-layer, and a compact umbrella. "
-                    "From the Tokyo destination guide, also bring easy slip-on walking shoes for "
-                    "temples and fitting rooms, a coin pouch with Japanese yen cash alongside an "
-                    "IC card (Suica/PASMO), and a Type A two-flat-prong adapter if needed.\n\n"
+                    f"Based on historical seasonal climatology, Tokyo in November is typically "
+                    f"{weather['conditions']} ({t_min}°C to {t_max}°C, {weather['precipitation_mm']} mm "
+                    "precipitation). Pack layered clothing and comfortable walking shoes for travel on "
+                    "foot and via train stations.\n\n"
                     f"Retrieved guide excerpts: {len(guide['chunks'])} section(s)."
                 )
             )
 
-        # Single-tool RAG query (visa or customs)
-        if "visa" in lowered or "custom" in lowered or "paris" in lowered:
+        if "custom" in lowered or "bangkok" in lowered:
             if not tool_messages:
-                q_text = (
-                    "Tokyo visa and entry requirements"
-                    if "visa" in lowered
-                    else "Paris local customs greeting tipping"
-                )
                 return LLMResponse(
-                    text="Checking destination knowledge base.",
+                    text="Checking destination knowledge base for Bangkok local customs.",
                     tool_calls=[
                         LLMToolCall(
                             name="search_destination_guide",
                             arguments={
-                                "query": q_text,
-                                "reason": "Retrieve relevant destination guide policy details.",
+                                "query": "Bangkok local customs etiquette",
+                                "reason": "Retrieve cultural etiquette guidelines for Bangkok.",
+                            },
+                        )
+                    ],
+                )
+            chunks = tool_messages[0].tool_result["chunks"]
+            return LLMResponse(text=f"Key local customs in Bangkok:\n- {chunks[0]}")
+
+        if "visa" in lowered or "tokyo" in lowered:
+            if not tool_messages:
+                return LLMResponse(
+                    text="Checking destination knowledge base for Tokyo visa and entry rules.",
+                    tool_calls=[
+                        LLMToolCall(
+                            name="search_destination_guide",
+                            arguments={
+                                "query": "Tokyo visa and entry requirements",
+                                "reason": "Retrieve simplified reference visa and entry notes for Tokyo.",
                             },
                         )
                     ],
                 )
             chunks = tool_messages[0].tool_result["chunks"]
             return LLMResponse(
-                text=f"Based on the destination guide:\n- {chunks[0]}"
+                text=(
+                    "Reference visa & entry notes for Tokyo (verify official embassy rules before travel):\n"
+                    f"- {chunks[0]}"
+                )
             )
 
-        # Single-tool Weather query
         if "weather" in lowered and "reykjavik" in lowered:
             if not tool_messages:
                 return LLMResponse(
-                    text="Looking up seasonal weather in Reykjavik.",
+                    text="Looking up historical seasonal weather in Reykjavik.",
                     tool_calls=[
                         LLMToolCall(
                             name="get_weather_forecast",
-                            arguments={"city": "Reykjavik", "date_or_month": "January"},
-                            reason="Fetch historical winter weather conditions for Reykjavik.",
+                            arguments={
+                                "city": "Reykjavik",
+                                "date_or_month": "January",
+                                "reason": "Fetch historical winter weather conditions for Reykjavik.",
+                            },
                         )
                     ],
                 )
             w = tool_messages[0].tool_result
             return LLMResponse(
                 text=(
-                    f"In January, {w['city']} is typically {w['conditions']} with temperatures "
-                    f"around {w['temp_range_c'][0]}°C to {w['temp_range_c'][1]}°C and roughly "
-                    f"{w['precipitation_mm']} mm of precipitation ({w['notes']})."
+                    f"Based on historical seasonal climatology, {w['city']} in January is typically "
+                    f"{w['conditions']} ({w['temp_range_c'][0]}°C to {w['temp_range_c'][1]}°C, "
+                    f"{w['precipitation_mm']} mm precipitation)."
                 )
             )
 
-        return LLMResponse(text="Please ask about Tokyo, Paris, Cairo, or Reykjavik travel details.")
+        return LLMResponse(
+            text="Ask about Tokyo, Reykjavik, Bangkok, or Barcelona travel guides or weather."
+        )
 
 
 def main() -> int:

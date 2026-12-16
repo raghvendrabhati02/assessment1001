@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_DATA_PATH = PROJECT_ROOT / "data" / "destinations.json"
+DEFAULT_DATA_PATH = PROJECT_ROOT / "data" / "destinations"
 
 
 class Settings(BaseModel):
@@ -51,7 +51,12 @@ class Settings(BaseModel):
             trace_log_file = PROJECT_ROOT / "logs" / "tripmate_traces.jsonl"
 
         data_path_env = os.getenv("TRIPMATE_DATA_PATH")
-        data_path = Path(data_path_env) if data_path_env else DEFAULT_DATA_PATH
+        if data_path_env:
+            data_path = Path(data_path_env)
+            if not data_path.is_absolute():
+                data_path = PROJECT_ROOT / data_path
+        else:
+            data_path = DEFAULT_DATA_PATH
 
         backend = os.getenv("TRIPMATE_EMBEDDING_BACKEND", "local_tfidf")
 

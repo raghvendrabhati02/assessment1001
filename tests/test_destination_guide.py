@@ -1,4 +1,4 @@
-"""Unit tests for Module 2: Destination Knowledge Tool (RAG + FAISS)."""
+"""Unit tests for Module 2: Destination Knowledge Tool (RAG + FAISS) on official data pack."""
 
 from __future__ import annotations
 
@@ -40,44 +40,78 @@ def test_chunk_destinations_preserves_context_and_splits_long_text(tmp_path: Pat
 
 def test_chunk_destinations_missing_file_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
-        chunk_destinations_file(tmp_path / "missing.json")
+        chunk_destinations_file(tmp_path / "missing_dir")
 
 
-def test_rag_retrieves_relevant_chunks_for_all_four_cities() -> None:
+def test_rag_retrieves_all_four_official_cities() -> None:
     kb = DestinationKnowledgeBase(data_path=DEFAULT_DATA_PATH)
-    tool = DestinationGuideTool(knowledge_base=kb, top_k=2, min_score=0.05)
+    tool = DestinationGuideTool(knowledge_base=kb, top_k=2, min_score=0.08)
 
     assert tool.supported_destinations == [
-        "Tokyo, Japan",
-        "Paris, France",
-        "Cairo, Egypt",
+        "Bangkok, Thailand",
+        "Barcelona, Spain",
         "Reykjavik, Iceland",
+        "Tokyo, Japan",
     ]
 
-    tokyo_res = tool.search_destination_guide("Tokyo visa entry requirements")
+    tokyo_res = tool.search_destination_guide("Tokyo visa and entry requirements")
     assert tokyo_res
-    assert any("Tokyo, Japan" in chunk and "Visit Japan Web" in chunk for chunk in tokyo_res)
+    assert all("Tokyo, Japan" in chunk for chunk in tokyo_res)
+    assert any("90 days" in chunk for chunk in tokyo_res)
 
-    paris_res = tool.search_destination_guide("Paris local customs Bonjour tipping")
-    assert paris_res
-    assert any("Paris, France" in chunk and "Bonjour" in chunk for chunk in paris_res)
-
-    cairo_res = tool.search_destination_guide("Cairo safety bottled water guides")
-    assert cairo_res
-    assert any("Cairo, Egypt" in chunk and "bottled water" in chunk for chunk in cairo_res)
-
-    reykjavik_res = tool.search_destination_guide("Reykjavik packing waterproof layers thermal pool")
+    reykjavik_res = tool.search_destination_guide("What should I pack for Reykjavik?")
     assert reykjavik_res
-    assert any("Reykjavik, Iceland" in chunk for chunk in reykjavik_res)
+    assert all("Reykjavik, Iceland" in chunk for chunk in reykjavik_res)
+    assert any("waterproof and windproof" in chunk for chunk in reykjavik_res)
 
-    # Verify city-mentioned queries rank that city's chunks at the top
-    tokyo_packing = tool.search_destination_guide("Tokyo packing tips local customs")
-    assert tokyo_packing[0].startswith("[Destination: Tokyo, Japan")
+    bangkok_res = tool.search_destination_guide("Bangkok local customs monarchy Buddhist temples")
+    assert bangkok_res
+    assert all("Bangkok, Thailand" in chunk for chunk in bangkok_res)
+    assert any("monarchy" in chunk for chunk in bangkok_res)
 
-    # Verify semantic search still works when no city name is mentioned
-    no_city_res = tool.search_destination_guide("shower thoroughly without a swimsuit geothermal pools")
+    barcelona_res = tool.search_destination_guide("Barcelona safety and health pickpocketing")
+    assert barcelona_res
+    assert all("Barcelona, Spain" in chunk for chunk in barcelona_res)
+    assert any("pickpocketing" in chunk for chunk in barcelona_res)
+
+    # Verify semantic search works even when no city name is mentioned
+    no_city_res = tool.search_destination_guide("showering without swimwear before outdoor hot tub")
     assert no_city_res
     assert no_city_res[0].startswith("[Destination: Reykjavik, Iceland")
+
+
+def test_rag_covers_all_five_topics_across_all_four_destinations() -> None:
+    kb = DestinationKnowledgeBase(data_path=DEFAULT_DATA_PATH)
+    tool = DestinationGuideTool(knowledge_base=kb, top_k=3, min_score=0.08)
+
+    city_topics = [
+        ("Bangkok", "Visa & Entry", "What are the visa and entry requirements for Bangkok?"),
+        ("Bangkok", "Best Time to Visit", "What is the best time to visit Bangkok?"),
+        ("Bangkok", "Local Customs", "What are the local customs in Bangkok?"),
+        ("Bangkok", "Packing Tips", "What are packing tips for Bangkok?"),
+        ("Bangkok", "Safety & Health", "What are safety and health notes for Bangkok?"),
+        ("Barcelona", "Visa & Entry", "What are the visa and entry requirements for Barcelona?"),
+        ("Barcelona", "Best Time to Visit", "When is the best time to visit Barcelona?"),
+        ("Barcelona", "Local Customs", "What are the local customs in Barcelona?"),
+        ("Barcelona", "Packing Tips", "What should I pack for Barcelona?"),
+        ("Barcelona", "Safety & Health", "What are safety and health tips for Barcelona?"),
+        ("Reykjavik", "Visa & Entry", "What are the visa and entry rules for Reykjavik?"),
+        ("Reykjavik", "Best Time to Visit", "What is the best time to visit Reykjavik?"),
+        ("Reykjavik", "Local Customs", "What are local customs in Reykjavik?"),
+        ("Reykjavik", "Packing Tips", "What should I pack for Reykjavik?"),
+        ("Reykjavik", "Safety & Health", "What are safety and health risks in Reykjavik?"),
+        ("Tokyo", "Visa & Entry", "What are the visa and entry requirements for Tokyo?"),
+        ("Tokyo", "Best Time to Visit", "What is the best time to visit Tokyo?"),
+        ("Tokyo", "Local Customs", "What are local customs in Tokyo?"),
+        ("Tokyo", "Packing Tips", "What are packing tips for Tokyo?"),
+        ("Tokyo", "Safety & Health", "What are safety and health notes for Tokyo?"),
+    ]
+
+    for city, expected_topic, query in city_topics:
+        res = tool.search_detailed(query)
+        assert res.count >= 1, f"Missing result for {query}"
+        assert all(c.city == city for c in res.chunks), f"Cross-city leak for {query}: {res.chunks}"
+        assert expected_topic in res.retrieved_topics, f"Expected {expected_topic} for {query}, got {res.retrieved_topics}"
 
 
 def test_rag_empty_query_raises_value_error() -> None:
@@ -105,52 +139,46 @@ def test_rag_search_with_scores_returns_descending_scores() -> None:
     scored = tool.search_with_scores("Tokyo visa requirements")
     assert scored
     assert scored[0][1] >= scored[-1][1]
-    assert scored[0][1] > 0.20
+    assert scored[0][1] >= 0.08
+    assert "Tokyo, Japan" in scored[0][0]
 
 
-def test_rag_destination_and_topic_isolation_for_visa_queries() -> None:
+def test_rag_cross_destination_isolation() -> None:
     kb = DestinationKnowledgeBase(data_path=DEFAULT_DATA_PATH)
     tool = DestinationGuideTool(knowledge_base=kb, top_k=3, min_score=0.08)
 
-    tokyo = tool.search_detailed("What are the visa and entry requirements for Tokyo?")
-    assert tokyo.count == 1
-    assert tokyo.retrieved_destinations == ["Tokyo, Japan"]
-    assert tokyo.retrieved_topics == ["Visa & Entry"]
-    assert tokyo.relevance_status == "high"
-    assert all(c.city == "Tokyo" for c in tokyo.chunks)
-
-    paris = tool.search_detailed("Do I need a visa to visit Paris?")
-    assert paris.count == 1
-    assert paris.retrieved_destinations == ["Paris, France"]
-    assert paris.retrieved_topics == ["Visa & Entry"]
-    assert all(c.city == "Paris" for c in paris.chunks)
-
-    cairo = tool.search_detailed("What are the visa rules for Cairo?")
-    assert cairo.count == 1
-    assert cairo.retrieved_destinations == ["Cairo, Egypt"]
-    assert cairo.retrieved_topics == ["Visa & Entry"]
-    assert all(c.city == "Cairo" for c in cairo.chunks)
+    for city, query in [
+        ("Tokyo", "What are the visa and entry requirements for Tokyo?"),
+        ("Barcelona", "Do I need a visa to visit Barcelona?"),
+        ("Bangkok", "What are the visa rules for Bangkok?"),
+        ("Reykjavik", "What are the visa requirements for Reykjavik?"),
+    ]:
+        res = tool.search_detailed(query)
+        assert res.count == 1
+        assert all(c.city == city for c in res.chunks)
+        assert res.retrieved_topics == ["Visa & Entry"]
 
 
-def test_rag_unknown_destination_returns_empty_with_status() -> None:
+def test_rag_unsupported_destinations_return_empty_with_status() -> None:
     kb = DestinationKnowledgeBase(data_path=DEFAULT_DATA_PATH)
-    tool = DestinationGuideTool(knowledge_base=kb, top_k=3, min_score=0.10)
+    tool = DestinationGuideTool(knowledge_base=kb, top_k=3, min_score=0.08)
 
-    barcelona = tool.search_detailed("What are the visa requirements for Barcelona?")
-    assert barcelona.count == 0
-    assert barcelona.chunks == []
-    assert barcelona.relevance_status == "unknown_destination"
-    assert "Barcelona" in barcelona.unknown_destinations
-
-    dubai = tool.search_detailed("dubai packing tips")
-    assert dubai.count == 0
-    assert dubai.relevance_status == "unknown_destination"
+    for city_name, q in [
+        ("Paris", "What are the visa requirements for Paris?"),
+        ("Cairo", "What are the safety rules in Cairo?"),
+        ("Dubai", "dubai packing tips"),
+    ]:
+        res = tool.search_detailed(q)
+        assert res.count == 0
+        assert res.chunks == []
+        assert res.relevance_status == "unknown_destination"
+        assert city_name in res.unknown_destinations
 
 
 def test_rag_repeated_query_uses_cache() -> None:
     kb = DestinationKnowledgeBase(data_path=DEFAULT_DATA_PATH)
-    first = kb.search_detailed("Cairo local customs", top_k=3, min_score=0.08)
-    second = kb.search_detailed("Cairo local customs", top_k=3, min_score=0.08)
+    first = kb.search_detailed("Bangkok local customs", top_k=3, min_score=0.08)
+    second = kb.search_detailed("Bangkok local customs", top_k=3, min_score=0.08)
 
     assert first == second
     assert kb._cached_search.cache_info().hits >= 1

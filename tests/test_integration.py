@@ -62,11 +62,11 @@ class MultiToolSynthesizingLLM:
         conditions = weather_payload["conditions"]
 
         synthesized = (
-            f"For Tokyo in November, expect {conditions} with temperatures around "
-            f"{t_min}°C to {t_max}°C. Pack breathable layers and a compact umbrella. "
+            f"For Tokyo in November, expect {conditions} (historical seasonal climatology) "
+            f"with temperatures around {t_min}°C to {t_max}°C. Pack layered clothing and "
+            "comfortable walking shoes for travel on foot and via train stations. "
             f"Based on the Tokyo destination guide ({len(chunks)} retrieved section(s)), "
-            "also bring easy slip-on walking shoes for shrines/traditional spaces, a coin pouch "
-            "with yen cash, and a Type A adapter if needed."
+            "also remember bowing, quiet train etiquette, and removing shoes at homes/traditional inns."
         )
         return LLMResponse(text=synthesized)
 
@@ -122,11 +122,11 @@ def test_end_to_end_multi_tool_packing_flow_with_trace_and_logs(tmp_path: Path) 
     assert response.status == "ok"
     assert len(response.tools_called) == 2
     assert response.tools_called[0].tool_name == "search_destination_guide"
-    assert any("slip-on" in chunk for chunk in response.tools_called[0].result["chunks"])
+    assert any("train stations" in chunk for chunk in response.tools_called[0].result["chunks"])
     assert response.tools_called[1].tool_name == "get_weather_forecast"
     assert response.tools_called[1].result["temp_range_c"] == [9.0, 17.0]
 
-    assert "slip-on" in response.answer.lower()
+    assert "walking shoes" in response.answer.lower()
     assert "9.0°c to 17.0°c" in response.answer.lower()
 
     formatted_trace = response.format_trace()
